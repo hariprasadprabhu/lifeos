@@ -2,9 +2,9 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { CardsService } from '../core/cards.service';
-import { localDate } from '../core/date.util';
-import { FinanceService, FinanceSnapshot, SavingsService } from '../core/finance.service';
-import { CardBalance, CreditCard, ExpenseCategory, PaymentMethod, SavingsChecklistItem } from '../core/models';
+import { localDate, monthKey } from '../core/date.util';
+import { FinanceService, FinanceSnapshot, MonthCloseSummary, SavingsService } from '../core/finance.service';
+import { CardBalance, CreditCard, Expense, ExpenseCategory, IncomeEntry, IncomeType, PaymentMethod, SavingsChecklistItem } from '../core/models';
 import { ProfileService } from '../core/profile.service';
 
 @Component({
@@ -13,10 +13,28 @@ import { ProfileService } from '../core/profile.service';
   template: `
     <section class="page-heading">
       <div><p class="eyebrow">MONEY</p><h1>Finance</h1></div>
-      <button class="button primary compact" (click)="showExpense.set(true)">+ Expense</button>
+      <div class="finance-actions">
+        <label class="month-picker">Month<input type="month" name="view-month" [ngModel]="selectedMonth" (ngModelChange)="changeMonth($event)" /></label>
+        @if (isHistoricalMonth()) {
+          <button class="button secondary compact editing-toggle" [class.enabled]="pastEditingEnabled()" (click)="togglePastEditing()">
+            {{ pastEditingEnabled() ? 'Lock editing' : 'Enable editing' }}
+          </button>
+        }
+        <button class="button secondary compact" (click)="openIncome()" [disabled]="!canEdit()">+ Income</button>
+        <button class="button primary compact" (click)="openExpense()" [disabled]="!canEdit()">+ Expense</button>
+      </div>
     </section>
 
     @if (error()) { <p class="error-banner">{{ error() }}</p> }
+    @if (pendingClose(); as summary) {
+      <section class="card closeout-review-banner">
+        <div><strong>Reviewing {{ summary.previousMonthLabel }}</strong><span>Add or edit missed expenses, then close the month.</span></div>
+        <button class="button primary compact" (click)="closePreviousMonth()">Close {{ summary.previousMonthLabel }}</button>
+      </section>
+    }
+    @if (isHistoricalMonth() && !pastEditingEnabled()) {
+      <p class="read-only-banner">Viewing {{ monthLabel(selectedMonth) }} in read-only mode. Select “Enable editing” to make changes.</p>
+    }
     @if (snapshot(); as data) {
       <section class="overview-grid">
         <article class="card finance-stat">
@@ -25,7 +43,7 @@ import { ProfileService } from '../core/profile.service';
         </article>
         <article class="card finance-stat">
           <span>Spendable pool</span><strong>{{ profiles.money(data.monthSpendable) }}</strong>
-          <small>Salary minus bills and declared savings</small>
+          <small>{{ profiles.money(data.monthlyIncome) }} income minus bills and savings</small>
         </article>
         <article class="card finance-stat accent-stat">
           <span>Remaining this month</span><strong>{{ profiles.money(data.remainingPool) }}</strong>
@@ -37,6 +55,29 @@ import { ProfileService } from '../core/profile.service';
         </article>
       </section>
 
+      @if (data.previousMonthIncome || data.previousMonthSpent) {
+        <section class="card previous-month-card">
+          <div><span>Previous month closed</span><strong>{{ data.previousMonthLabel }}</strong></div>
+          <div><span>Income</span><strong>{{ profiles.money(data.previousMonthIncome) }}</strong></div>
+          <div><span>Total spent</span><strong class="negative-amount">{{ profiles.money(-data.previousMonthSpent) }}</strong></div>
+        </section>
+      }
+
+      <section class="section-block card income-section">
+        <div class="section-heading"><h2>Income this month</h2><strong>{{ profiles.money(data.monthlyIncome) }}</strong></div>
+        @for (income of data.incomeEntries; track income.id) {
+          <div class="income-row">
+            <div><strong>{{ income.type }}</strong><small>{{ income.note || monthLabel(income.month) }}</small></div>
+            <strong>{{ profiles.money(income.amount) }}</strong>
+            <button class="text-button" (click)="openIncome(income)" [disabled]="!canEdit()">Edit</button>
+            <button class="icon-button" (click)="deleteIncome(income)" [disabled]="!canEdit()" aria-label="Delete income">×</button>
+          </div>
+        } @empty {
+          <p class="empty-state">No income recorded for {{ monthLabel(selectedMonth) }}. Add Salary, Bonus, Share profit, or Other income.</p>
+        }
+
+      </section>
+
       @if (cardBalances().length) {
         <section class="card card-reminder">
           <div class="section-heading"><h2>Card payments pending</h2><span>Not deducted yet</span></div>
@@ -44,7 +85,7 @@ import { ProfileService } from '../core/profile.service';
             <div class="card-balance-row">
               <div><strong>{{ balance.card.name }}</strong><small>{{ balance.unpaidExpenses }} unpaid {{ balance.unpaidExpenses === 1 ? 'expense' : 'expenses' }}</small></div>
               <strong class="negative-amount">{{ profiles.money(-balance.outstanding) }}</strong>
-              <button class="button secondary compact" (click)="markCardPaid(balance.card.id!)">Pay and deduct</button>
+              <button class="button secondary compact" (click)="markCardPaid(balance.card.id!)" [disabled]="!canEdit()">Pay and deduct</button>
             </div>
           }
         </section>
@@ -75,14 +116,14 @@ import { ProfileService } from '../core/profile.service';
         <div class="progress-bar"><i [style.width.%]="checklistProgress()"></i></div>
         @for (item of checklist(); track item.id) {
           <label class="check-row" [class.completed]="item.completed">
-            <input type="checkbox" [checked]="item.completed" (change)="toggleItem(item, $event)" />
+            <input type="checkbox" [checked]="item.completed" [disabled]="!canEdit()" (change)="toggleItem(item, $event)" />
             <span><strong>{{ item.title }}</strong><small>{{ profiles.money(item.targetAmount) }} {{ item.completedAt ? '· Done ' + dateLabel(item.completedAt) : '' }}</small></span>
           </label>
         }
         <form class="add-task-form" (ngSubmit)="addTask()">
-          <input name="task-title" [(ngModel)]="taskTitle" required placeholder="One-off monthly task" />
-          <input name="task-amount" type="number" min="0" [(ngModel)]="taskAmount" required placeholder="Amount" inputmode="decimal" />
-          <button class="button secondary" type="submit">Add</button>
+          <input name="task-title" [(ngModel)]="taskTitle" required placeholder="One-off monthly task" [disabled]="!canEdit()" />
+          <input name="task-amount" type="number" min="0" [(ngModel)]="taskAmount" required placeholder="Amount" inputmode="decimal" [disabled]="!canEdit()" />
+          <button class="button secondary" type="submit" [disabled]="!canEdit()">Add</button>
         </form>
       </div>
     </section>
@@ -95,6 +136,7 @@ import { ProfileService } from '../core/profile.service';
             <div class="expense-icon">{{ expense.category.slice(0, 1) }}</div>
             <div><strong>{{ expense.category }}</strong><small>{{ expense.note || expense.paymentMethod }}{{ expense.cardId ? ' · ' + cardName(expense.cardId) : '' }} · {{ dateLabel(expense.date) }}{{ expense.cardId ? (expense.cardPaidAt ? ' · Paid' : ' · Due') : '' }}</small></div>
             <strong class="negative-amount">{{ profiles.money(-expense.amount) }}</strong>
+            <button class="text-button" (click)="openExpense(expense)" [disabled]="!canEdit()">Edit</button>
           </div>
         } @empty {
           <p class="empty-state">No expenses this month.</p>
@@ -106,7 +148,7 @@ import { ProfileService } from '../core/profile.service';
       <div class="modal-backdrop" (click)="closeExpense($event)">
         <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="expense-title">
           <div class="modal-handle"></div>
-          <div class="section-heading"><h2 id="expense-title">Add expense</h2><button class="icon-button" (click)="showExpense.set(false)" aria-label="Close">×</button></div>
+          <div class="section-heading"><h2 id="expense-title">{{ editingExpenseId ? 'Edit expense' : 'Add expense' }}</h2><button class="icon-button" (click)="closeExpenseSheet()" aria-label="Close">×</button></div>
           <form #expenseForm="ngForm" (ngSubmit)="saveExpense()">
             <label>Amount
               <input name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="expenseAmount" required inputmode="decimal" autofocus />
@@ -136,6 +178,29 @@ import { ProfileService } from '../core/profile.service';
         </section>
       </div>
     }
+
+    @if (showIncome()) {
+      <div class="modal-backdrop" (click)="closeIncome($event)">
+        <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="income-title">
+          <div class="modal-handle"></div>
+          <div class="section-heading"><h2 id="income-title">{{ editingIncomeId ? 'Edit income' : 'Add income' }}</h2><button class="icon-button" (click)="closeIncomeSheet()" aria-label="Close">×</button></div>
+          <form #incomeForm="ngForm" (ngSubmit)="saveIncome()">
+            <div class="two-column">
+              <label>Month<input name="income-month" type="month" [(ngModel)]="incomeMonth" required /></label>
+              <label>Type
+                <select name="income-type" [(ngModel)]="incomeType">
+                  @for (type of incomeTypes; track type) { <option [value]="type">{{ type }}</option> }
+                </select>
+              </label>
+            </div>
+            <label>Amount<input name="income-amount" type="number" min="0.01" step="0.01" [(ngModel)]="incomeAmount" required inputmode="decimal" /></label>
+            <label>Note <span class="muted">(optional)</span><input name="income-note" [(ngModel)]="incomeNote" placeholder="Salary, project bonus, dividends…" maxlength="120" /></label>
+            <p class="muted form-note">Every income entry adds to this month's available income.</p>
+            <button class="button primary full-width" [disabled]="incomeForm.invalid || savingIncome()">{{ savingIncome() ? 'Saving…' : editingIncomeId ? 'Update income' : 'Add income' }}</button>
+          </form>
+        </section>
+      </div>
+    }
   `,
 })
 export class FinanceComponent implements OnInit {
@@ -151,16 +216,30 @@ export class FinanceComponent implements OnInit {
   readonly error = signal('');
   readonly showExpense = signal(false);
   readonly saving = signal(false);
+  readonly showIncome = signal(false);
+  readonly savingIncome = signal(false);
+  readonly pendingClose = signal<MonthCloseSummary | null>(null);
+  readonly pastEditingEnabled = signal(false);
   readonly categories: ExpenseCategory[] = ['Food', 'Travel', 'Shopping', 'Bills', 'Entertainment', 'Other'];
   expenseAmount = 0;
   expenseCategory: ExpenseCategory = 'Food';
   expenseDate = localDate();
   paymentSelection = 'UPI';
   expenseNote = '';
+  editingExpenseId: number | undefined;
+  selectedMonth = monthKey();
+  editingIncomeId: number | undefined;
+  incomeMonth = monthKey();
+  incomeType: IncomeType = 'Salary';
+  incomeAmount = 0;
+  incomeNote = '';
+  readonly incomeTypes: IncomeType[] = ['Salary', 'Bonus', 'Share profit', 'Other'];
   taskTitle = '';
   taskAmount = 0;
 
   ngOnInit(): void {
+    const reviewMonth = this.route.snapshot.queryParamMap.get('month');
+    if (reviewMonth) this.selectedMonth = reviewMonth;
     this.showExpense.set(this.route.snapshot.queryParamMap.get('add') === '1');
     void this.load();
   }
@@ -169,8 +248,8 @@ export class FinanceComponent implements OnInit {
     try {
       await this.profiles.load();
       const [snapshot, checklist, cards, cardBalances] = await Promise.all([
-        this.finance.snapshot(),
-        this.savings.items(),
+        this.finance.snapshot(this.monthReference()),
+        this.savings.items(this.monthReference()),
         this.cardService.list(),
         this.cardService.balances(),
       ]);
@@ -178,9 +257,46 @@ export class FinanceComponent implements OnInit {
       this.checklist.set(checklist);
       this.cards.set(cards);
       this.cardBalances.set(cardBalances);
+      if (this.route.snapshot.queryParamMap.get('closeout') === '1') {
+        this.pendingClose.set(await this.finance.pendingMonthClose());
+      }
     } catch (error) {
       this.error.set(this.message(error));
     }
+  }
+
+  async changeMonth(month: string): Promise<void> {
+    if (!month) return;
+    this.selectedMonth = month;
+    this.pastEditingEnabled.set(false);
+    await this.load();
+  }
+
+  isHistoricalMonth(): boolean {
+    return this.selectedMonth !== monthKey();
+  }
+
+  canEdit(): boolean {
+    return !this.isHistoricalMonth() || this.pastEditingEnabled();
+  }
+
+  togglePastEditing(): void {
+    if (this.pastEditingEnabled()) {
+      this.pastEditingEnabled.set(false);
+      this.closeExpenseSheet();
+      this.closeIncomeSheet();
+      return;
+    }
+    if (!window.confirm(`Enable editing for ${this.monthLabel(this.selectedMonth)}? Changes will update that month's stored records.`)) return;
+    this.pastEditingEnabled.set(true);
+  }
+
+  async closePreviousMonth(): Promise<void> {
+    await this.finance.closeMonth();
+    this.pendingClose.set(null);
+    this.selectedMonth = monthKey();
+    this.pastEditingEnabled.set(false);
+    await this.load();
   }
 
   cardName(cardId: number): string {
@@ -188,6 +304,7 @@ export class FinanceComponent implements OnInit {
   }
 
   async markCardPaid(cardId: number): Promise<void> {
+    if (!this.canEdit()) return;
     const balance = this.cardBalances().find((item) => item.card.id === cardId);
     if (balance && !window.confirm(`Mark ${balance.card.name} payment of ${this.profiles.money(balance.outstanding)} paid? This will deduct it from this month's budget.`)) return;
     try {
@@ -210,26 +327,32 @@ export class FinanceComponent implements OnInit {
   }
 
   async toggleItem(item: SavingsChecklistItem, event: Event): Promise<void> {
+    if (!this.canEdit()) {
+      await this.load();
+      return;
+    }
     try {
       await this.savings.toggle(item.id!, (event.target as HTMLInputElement).checked);
-      this.checklist.set(await this.savings.items());
+      this.checklist.set(await this.savings.items(this.monthReference()));
     } catch (error) {
       this.error.set(this.message(error));
     }
   }
 
   async addTask(): Promise<void> {
+    if (!this.canEdit()) return;
     try {
-      await this.savings.add(this.taskTitle, this.taskAmount);
+      await this.savings.add(this.taskTitle, this.taskAmount, this.monthReference());
       this.taskTitle = '';
       this.taskAmount = 0;
-      this.checklist.set(await this.savings.items());
+      this.checklist.set(await this.savings.items(this.monthReference()));
     } catch (error) {
       this.error.set(this.message(error));
     }
   }
 
   async saveExpense(): Promise<void> {
+    if (!this.canEdit()) return;
     this.saving.set(true);
     this.error.set('');
     try {
@@ -237,17 +360,21 @@ export class FinanceComponent implements OnInit {
         ? Number(this.paymentSelection.slice(5))
         : undefined;
       const paymentMethod: PaymentMethod = cardId ? 'Credit Card' : this.paymentSelection as PaymentMethod;
-      await this.finance.addExpense({
+      const value = {
         amount: Number(this.expenseAmount),
         category: this.expenseCategory,
         paymentMethod,
         cardId,
         date: this.expenseDate,
         note: this.expenseNote.trim(),
-      });
+      };
+      if (this.editingExpenseId !== undefined) {
+        await this.finance.updateExpense(this.editingExpenseId, value);
+      } else {
+        await this.finance.addExpense(value);
+      }
       this.showExpense.set(false);
-      this.expenseAmount = 0;
-      this.expenseNote = '';
+      this.resetExpense();
       await this.load();
     } catch (error) {
       this.error.set(this.message(error));
@@ -257,7 +384,74 @@ export class FinanceComponent implements OnInit {
   }
 
   closeExpense(event: MouseEvent): void {
-    if (event.target === event.currentTarget) this.showExpense.set(false);
+    if (event.target === event.currentTarget) this.closeExpenseSheet();
+  }
+
+  openExpense(expense?: Expense): void {
+    if (!this.canEdit()) return;
+    this.editingExpenseId = expense?.id;
+    this.expenseAmount = expense?.amount ?? 0;
+    this.expenseCategory = expense?.category ?? 'Food';
+    this.expenseDate = expense?.date ?? this.defaultExpenseDate();
+    this.paymentSelection = expense?.cardId ? `card:${expense.cardId}` : expense?.paymentMethod ?? 'UPI';
+    this.expenseNote = expense?.note ?? '';
+    this.showExpense.set(true);
+  }
+
+  closeExpenseSheet(): void {
+    this.showExpense.set(false);
+    this.resetExpense();
+  }
+
+  openIncome(income?: IncomeEntry): void {
+    if (!this.canEdit()) return;
+    this.editingIncomeId = income?.id;
+    this.incomeMonth = income?.month ?? this.selectedMonth;
+    this.incomeType = income?.type ?? 'Salary';
+    this.incomeAmount = income?.amount ?? 0;
+    this.incomeNote = income?.note ?? '';
+    this.showIncome.set(true);
+  }
+
+  closeIncome(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeIncomeSheet();
+  }
+
+  closeIncomeSheet(): void {
+    this.showIncome.set(false);
+    this.editingIncomeId = undefined;
+  }
+
+  async saveIncome(): Promise<void> {
+    if (!this.canEdit()) return;
+    this.savingIncome.set(true);
+    this.error.set('');
+    try {
+      await this.finance.saveIncome(
+        { month: this.incomeMonth, type: this.incomeType, amount: Number(this.incomeAmount), note: this.incomeNote },
+        this.editingIncomeId,
+      );
+      this.selectedMonth = this.incomeMonth;
+      this.closeIncomeSheet();
+      this.incomeAmount = 0;
+      this.incomeNote = '';
+      await this.load();
+    } catch (error) {
+      this.error.set(this.message(error));
+    } finally {
+      this.savingIncome.set(false);
+    }
+  }
+
+  async deleteIncome(income: IncomeEntry): Promise<void> {
+    if (!this.canEdit()) return;
+    if (income.id === undefined || !window.confirm(`Delete this ${income.type.toLowerCase()} entry?`)) return;
+    try {
+      await this.finance.deleteIncome(income.id);
+      await this.load();
+    } catch (error) {
+      this.error.set(this.message(error));
+    }
   }
 
   dateLabel(value: string): string {
@@ -267,7 +461,39 @@ export class FinanceComponent implements OnInit {
     });
   }
 
+  monthLabel(value: string): string {
+    const [year, month] = value.split('-').map(Number);
+    return new Date(year, month - 1, 1).toLocaleDateString('en-IN', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
   private message(error: unknown): string {
     return error instanceof Error ? error.message : 'Finance operation failed.';
+  }
+
+  private monthReference(): Date {
+    const [year, month] = this.selectedMonth.split('-').map(Number);
+    const current = monthKey();
+    if (this.selectedMonth === current) return new Date();
+    return this.selectedMonth < current
+      ? new Date(year, month, 0, 12)
+      : new Date(year, month - 1, 1, 12);
+  }
+
+  private defaultExpenseDate(): string {
+    const [year, month] = this.selectedMonth.split('-').map(Number);
+    if (this.selectedMonth === monthKey()) return localDate();
+    return localDate(new Date(year, month, 0));
+  }
+
+  private resetExpense(): void {
+    this.editingExpenseId = undefined;
+    this.expenseAmount = 0;
+    this.expenseNote = '';
+    this.expenseCategory = 'Food';
+    this.expenseDate = this.defaultExpenseDate();
+    this.paymentSelection = 'UPI';
   }
 }

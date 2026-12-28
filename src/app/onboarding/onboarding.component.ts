@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProfileService } from '../core/profile.service';
 import { GeminiModel, Profile } from '../core/models';
+import { FinanceService } from '../core/finance.service';
+import { monthKey } from '../core/date.util';
 
 @Component({
   selector: 'app-onboarding',
@@ -114,6 +116,7 @@ import { GeminiModel, Profile } from '../core/models';
 })
 export class OnboardingComponent {
   private readonly profiles = inject(ProfileService);
+  private readonly finance = inject(FinanceService);
   private readonly router = inject(Router);
   readonly step = signal(0);
   readonly saving = signal(false);
@@ -176,6 +179,14 @@ export class OnboardingComponent {
     this.error.set('');
     try {
       await this.profiles.save(this.draft);
+      if (this.draft.monthlySalary > 0) {
+        await this.finance.saveIncome({
+          month: monthKey(),
+          type: 'Salary',
+          amount: this.draft.monthlySalary,
+          note: 'Starting salary',
+        });
+      }
       await this.router.navigateByUrl('/home');
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : 'Could not save your profile.');

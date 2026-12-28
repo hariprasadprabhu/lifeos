@@ -5,6 +5,8 @@ import {
   BackupData,
   CreditCard,
   Expense,
+  IncomeEntry,
+  MonthClose,
   Meal,
   Profile,
   SavingsChecklistItem,
@@ -15,6 +17,8 @@ import {
 export class LifeDatabase extends Dexie {
   readonly profile!: Table<Profile, string>;
   readonly expenses!: Table<Expense, number>;
+  readonly incomes!: Table<IncomeEntry, number>;
+  readonly monthClosures!: Table<MonthClose, string>;
   readonly savingsChecklist!: Table<SavingsChecklistItem, number>;
   readonly creditCards!: Table<CreditCard, number>;
   readonly meals!: Table<Meal, number>;
@@ -32,13 +36,40 @@ export class LifeDatabase extends Dexie {
       waterLogs: '++id, date, createdAt',
       aiReports: '++id, type, month, createdAt',
     });
+    this.version(2).stores({
+      incomes: '++id, month, type, createdAt, updatedAt',
+    });
+    this.version(3).upgrade(async (transaction) => {
+      const profiles = (await transaction.table('profile').toArray()) as Profile[];
+      const currentProfile = profiles[0];
+      if (!currentProfile?.monthlySalary) return;
+      const now = new Date();
+      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const incomeTable = transaction.table('incomes');
+      const alreadyMigrated = await incomeTable.where('month').equals(month).count();
+      if (alreadyMigrated) return;
+      const timestamp = now.toISOString();
+      await incomeTable.add({
+        month,
+        type: 'Salary',
+        amount: currentProfile.monthlySalary,
+        note: 'Migrated starting salary',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      });
+    });
+    this.version(4).stores({
+      monthClosures: 'month, closedAt',
+    });
   }
 
   async exportAll(): Promise<BackupData> {
-    const [profile, expenses, savingsChecklist, creditCards, meals, waterLogs, aiReports] =
+    const [profile, expenses, incomes, monthClosures, savingsChecklist, creditCards, meals, waterLogs, aiReports] =
       await Promise.all([
         this.profile.toArray(),
         this.expenses.toArray(),
+        this.incomes.toArray(),
+        this.monthClosures.toArray(),
         this.savingsChecklist.toArray(),
         this.creditCards.toArray(),
         this.meals.toArray(),
@@ -47,10 +78,12 @@ export class LifeDatabase extends Dexie {
       ]);
 
     return {
-      version: 1,
+      version: 3,
       exportedAt: new Date().toISOString(),
       profile,
       expenses,
+      incomes,
+      monthClosures,
       savingsChecklist,
       creditCards,
       meals,
@@ -72,6 +105,8 @@ export class LifeDatabase extends Dexie {
         await Promise.all([
           this.profile.bulkPut(value.profile),
           this.expenses.bulkPut(value.expenses),
+          this.incomes.bulkPut(value.incomes ?? []),
+          this.monthClosures.bulkPut(value.monthClosures ?? []),
           this.savingsChecklist.bulkPut(value.savingsChecklist),
           this.creditCards.bulkPut(value.creditCards),
           this.meals.bulkPut(value.meals),
@@ -87,9 +122,11 @@ function isBackupData(value: unknown): value is BackupData {
   if (!value || typeof value !== 'object') return false;
   const backup = value as Record<string, unknown>;
   return (
-    backup['version'] === 1 &&
+    (backup['version'] === 1 || backup['version'] === 2 || backup['version'] === 3) &&
     Array.isArray(backup['profile']) &&
     Array.isArray(backup['expenses']) &&
+    (backup['version'] === 1 || Array.isArray(backup['incomes'])) &&
+    (backup['version'] !== 3 || Array.isArray(backup['monthClosures'])) &&
     Array.isArray(backup['savingsChecklist']) &&
     Array.isArray(backup['creditCards']) &&
     Array.isArray(backup['meals']) &&

@@ -8,6 +8,7 @@ export type ExpenseCategory =
   | 'Entertainment'
   | 'Other';
 export type PaymentMethod = 'UPI' | 'Cash' | 'Credit Card';
+export type IncomeType = 'Salary' | 'Bonus' | 'Share profit' | 'Other';
 
 export interface FixedBill {
   id: string;
@@ -48,6 +49,21 @@ export interface Expense {
   date: string;
   note: string;
   createdAt: string;
+}
+
+export interface IncomeEntry {
+  id?: number;
+  month: string;
+  type: IncomeType;
+  amount: number;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MonthClose {
+  month: string;
+  closedAt: string;
 }
 
 export interface SavingsChecklistItem {
@@ -126,10 +142,12 @@ export interface AiReport {
 }
 
 export interface BackupData {
-  version: 1;
+  version: 3;
   exportedAt: string;
   profile: Profile[];
   expenses: Expense[];
+  incomes: IncomeEntry[];
+  monthClosures: MonthClose[];
   savingsChecklist: SavingsChecklistItem[];
   creditCards: CreditCard[];
   meals: Meal[];

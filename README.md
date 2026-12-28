@@ -26,6 +26,7 @@ unknown routes so direct links such as `/briefing` and `/water` work.
 
 - `/home` - daily budget, health, and savings overview
 - `/finance` - expense entry and monthly investment checklist
+- Monthly income - salary, bonus, share profit, and other income
 - `/briefing` - glanceable Apple Shortcuts morning view
 - `/cards` - credit card rewards and AI purchase recommendations
 - `/health` - AI meal analysis and nutrition tracking
@@ -42,3 +43,13 @@ monthly totals. The Gemini API key is never hardcoded and remains in local Index
 Credit card purchases are tracked separately and appear as unpaid card balances. They do not reduce
 the available salary budget until the user marks that card payment as paid. The settlement is then
 deducted from the current month's budget without removing the original purchase record.
+
+The onboarding salary becomes the first Salary entry for the onboarding month. Each new month starts
+at zero and does not inherit income from the profile or previous month. Every Salary, Bonus, Share
+profit, and Other entry adds to its selected month's income. Previous-month totals remain available
+through the month selector and closeout summary. On the first app open of the new month, LifeOS
+shows a closeout prompt. The user can add or edit previous-month expenses before confirming the
+closeout. The new month's expense view becomes active after that confirmation. Income and expense
+records can be edited in Finance.
+Past months open read-only. Select "Enable editing" and confirm before adding or modifying their
+income, expenses, checklist items, or card payments.

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { LifeDatabase } from './db.service';
-import { daysInMonth, localDate, monthKey, monthRange, parseLocalDate } from './date.util';
-import { Expense, SavingsChecklistItem } from './models';
+import { daysInMonth, localDate, monthKey, monthRange } from './date.util';
+import { Expense, IncomeEntry, SavingsChecklistItem } from './models';
 
 export interface FinanceSnapshot {
   monthSpendable: number;
@@ -13,9 +13,22 @@ export interface FinanceSnapshot {
   overspentYesterday: boolean;
   remainingDays: number;
   expenses: Expense[];
+  incomeEntries: IncomeEntry[];
+  monthlyIncome: number;
   totalSpent: number;
   categoryTotals: Record<string, number>;
   overspendingDays: number;
+  previousMonthLabel: string;
+  previousMonthIncome: number;
+  previousMonthSpent: number;
+}
+
+export interface MonthCloseSummary {
+  previousMonthKey: string;
+  previousMonthLabel: string;
+  income: number;
+  spent: number;
+  expenses: Expense[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -28,6 +41,7 @@ export class FinanceService {
 
     const [start, end] = monthRange(now);
     const allExpenses = await this.db.expenses.toArray();
+    const incomeEntries = await this.db.incomes.where('month').equals(monthKey(now)).sortBy('createdAt');
     const expenses = allExpenses.filter(
       (expense) => expense.date >= start && expense.date <= end,
     );
@@ -37,7 +51,19 @@ export class FinanceService {
     });
     const fixedBills = profile.fixedBills.reduce((sum, bill) => sum + bill.amount, 0);
     const savings = profile.savingsGoals.reduce((sum, goal) => sum + goal.targetAmount, 0);
-    const monthSpendable = Math.max(0, profile.monthlySalary - fixedBills - savings);
+    const monthlyIncome = incomeEntries.reduce((sum, entry) => sum + entry.amount, 0);
+    const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const previousMonthKey = monthKey(previousMonth);
+    const [previousStart, previousEnd] = monthRange(previousMonth);
+    const previousMonthIncome = (await this.db.incomes
+      .where('month')
+      .equals(previousMonthKey)
+      .toArray())
+      .reduce((sum, entry) => sum + entry.amount, 0);
+    const previousMonthSpent = allExpenses
+      .filter((expense) => expense.date >= previousStart && expense.date <= previousEnd)
+      .reduce((sum, expense) => sum + expense.amount, 0);
+    const monthSpendable = Math.max(0, monthlyIncome - fixedBills - savings);
     const throughToday = budgetExpenses
       .filter((expense) => this.budgetDate(expense)! <= localDate(now))
       .reduce((sum, expense) => sum + expense.amount, 0);
@@ -82,9 +108,17 @@ export class FinanceService {
       overspentYesterday: yesterdayDate.getMonth() === now.getMonth() && yesterdaySpent > yesterdayLimit,
       remainingDays,
       expenses: expenses.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      incomeEntries,
+      monthlyIncome,
       totalSpent,
       categoryTotals,
       overspendingDays,
+      previousMonthLabel: previousMonth.toLocaleDateString('en-IN', {
+        month: 'long',
+        year: 'numeric',
+      }),
+      previousMonthIncome,
+      previousMonthSpent,
     };
   }
 
@@ -98,6 +132,92 @@ export class FinanceService {
     return Number(
       await this.db.expenses.add({ ...expense, createdAt: new Date().toISOString() }),
     );
+  }
+
+  async pendingMonthClose(now = new Date()): Promise<MonthCloseSummary | null> {
+    if (now.getDate() !== 1) return null;
+    const currentMonth = monthKey(now);
+    const closed = await this.db.monthClosures.get(currentMonth);
+    if (closed) return null;
+    const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const previousMonthKey = monthKey(previousMonth);
+    const [start, end] = monthRange(previousMonth);
+    const [expenses, incomes] = await Promise.all([
+      this.db.expenses.toArray(),
+      this.db.incomes.where('month').equals(previousMonthKey).toArray(),
+    ]);
+    const previousExpenses = expenses
+      .filter((expense) => expense.date >= start && expense.date <= end)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      previousMonthKey,
+      previousMonthLabel: previousMonth.toLocaleDateString('en-IN', {
+        month: 'long',
+        year: 'numeric',
+      }),
+      income: incomes.reduce((sum, income) => sum + income.amount, 0),
+      spent: previousExpenses.reduce((sum, expense) => sum + expense.amount, 0),
+      expenses: previousExpenses,
+    };
+  }
+
+  async closeMonth(): Promise<void> {
+    const currentMonth = monthKey();
+    await this.db.monthClosures.put({
+      month: currentMonth,
+      closedAt: new Date().toISOString(),
+    });
+  }
+
+  async updateExpense(id: number, expense: Omit<Expense, 'id' | 'createdAt'>): Promise<void> {
+    const existing = await this.db.expenses.get(id);
+    if (!existing) throw new Error('Expense not found.');
+    if (expense.amount <= 0 || !expense.date) {
+      throw new Error('Expense requires a positive amount and date.');
+    }
+    if (expense.paymentMethod === 'Credit Card' && !expense.cardId) {
+      throw new Error('Select a credit card for this expense.');
+    }
+    await this.db.expenses.update(id, {
+      amount: expense.amount,
+      category: expense.category,
+      paymentMethod: expense.paymentMethod,
+      cardId: expense.paymentMethod === 'Credit Card' ? expense.cardId : undefined,
+      cardPaidAt:
+        expense.paymentMethod === 'Credit Card' &&
+        expense.cardId === existing.cardId
+          ? existing.cardPaidAt
+          : undefined,
+      date: expense.date,
+      note: expense.note,
+    });
+  }
+
+  async saveIncome(
+    value: Omit<IncomeEntry, 'id' | 'createdAt' | 'updatedAt'>,
+    id?: number,
+  ): Promise<number> {
+    if (!/^\d{4}-\d{2}$/.test(value.month) || value.amount <= 0) {
+      throw new Error('Income requires a month and positive amount.');
+    }
+    const now = new Date().toISOString();
+    if (id !== undefined) {
+      const updated = await this.db.incomes.update(id, { ...value, updatedAt: now });
+      if (!updated) throw new Error('Income entry not found.');
+      return id;
+    }
+    return Number(
+      await this.db.incomes.add({
+        ...value,
+        note: value.note.trim(),
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+  }
+
+  async deleteIncome(id: number): Promise<void> {
+    await this.db.incomes.delete(id);
   }
 
   private async limitForDate(
@@ -175,10 +295,10 @@ export class SavingsService {
     });
   }
 
-  async add(title: string, amount: number): Promise<void> {
+  async add(title: string, amount: number, now = new Date()): Promise<void> {
     if (!title.trim() || amount < 0) throw new Error('Task name is required.');
     await this.db.savingsChecklist.add({
-      month: monthKey(),
+      month: monthKey(now),
       title: title.trim(),
       targetAmount: amount,
       completed: false,
