@@ -1,0 +1,40 @@
+# LifeOS
+
+LifeOS is an offline-first personal finance and health PWA. Application records stay in
+Dexie-managed IndexedDB on the current device. AI features call Gemini directly from the client
+only when the user supplies a local API key.
+
+## Run
+
+```powershell
+npm install
+npm start
+```
+
+Open `http://127.0.0.1:4200`.
+
+## Production build
+
+```powershell
+npm run build
+```
+
+Deploy `dist\lifeos\browser` to an HTTPS static host. Configure the host to serve `index.html` for
+unknown routes so direct links such as `/briefing` and `/water` work.
+
+## Core routes
+
+- `/home` - daily budget, health, and savings overview
+- `/finance` - expense entry and monthly investment checklist
+- `/briefing` - glanceable Apple Shortcuts morning view
+- `/cards` - credit card rewards and AI purchase recommendations
+- `/health` - AI meal analysis and nutrition tracking
+- `/water` - quick water logging for Apple Shortcuts
+- `/coach` - structured monthly AI review
+- `/settings` - profile, theme, Gemini, and JSON backup controls
+
+## Storage and privacy
+
+Dexie creates the `lifeos` IndexedDB database with profile, expense, checklist, card, meal, water,
+and AI report tables. Export and import are available in Settings. AI reports send only aggregated
+monthly totals. The Gemini API key is never hardcoded and remains in local IndexedDB.
