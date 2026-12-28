@@ -13,6 +13,7 @@ export interface FinanceSnapshot {
   overspentYesterday: boolean;
   remainingDays: number;
   expenses: Expense[];
+  totalSpent: number;
   categoryTotals: Record<string, number>;
   overspendingDays: number;
 }
@@ -26,39 +27,48 @@ export class FinanceService {
     if (!profile) throw new Error('Complete onboarding before using finance.');
 
     const [start, end] = monthRange(now);
-    const expenses = await this.db.expenses.where('date').between(start, end, true, true).toArray();
+    const allExpenses = await this.db.expenses.toArray();
+    const expenses = allExpenses.filter(
+      (expense) => expense.date >= start && expense.date <= end,
+    );
+    const budgetExpenses = allExpenses.filter((expense) => {
+      const effectiveDate = this.budgetDate(expense);
+      return effectiveDate !== undefined && effectiveDate >= start && effectiveDate <= end;
+    });
     const fixedBills = profile.fixedBills.reduce((sum, bill) => sum + bill.amount, 0);
     const savings = profile.savingsGoals.reduce((sum, goal) => sum + goal.targetAmount, 0);
     const monthSpendable = Math.max(0, profile.monthlySalary - fixedBills - savings);
-    const throughToday = expenses
-      .filter((expense) => expense.date <= localDate(now))
+    const throughToday = budgetExpenses
+      .filter((expense) => this.budgetDate(expense)! <= localDate(now))
       .reduce((sum, expense) => sum + expense.amount, 0);
     const remainingPool = monthSpendable - throughToday;
     const remainingDays = Math.max(1, daysInMonth(now) - now.getDate() + 1);
     const dailyLimit = remainingPool / remainingDays;
     const today = localDate(now);
-    const todaySpent = this.sumOnDate(expenses, today);
+    const todaySpent = this.sumOnDate(budgetExpenses, today);
     const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     const yesterday = localDate(yesterdayDate);
     const yesterdayLimit =
       yesterdayDate.getMonth() === now.getMonth()
-        ? await this.limitForDate(expenses, monthSpendable, yesterdayDate)
+        ? await this.limitForDate(budgetExpenses, monthSpendable, yesterdayDate)
         : 0;
-    const yesterdaySpent = this.sumOnDate(expenses, yesterday);
+    const yesterdaySpent = this.sumOnDate(budgetExpenses, yesterday);
 
+    const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
     const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
       totals[expense.category] = (totals[expense.category] ?? 0) + expense.amount;
       return totals;
     }, {});
 
-    const expensesByDate = expenses.reduce<Record<string, number>>((totals, expense) => {
-      totals[expense.date] = (totals[expense.date] ?? 0) + expense.amount;
+    const expensesByDate = budgetExpenses.reduce<Record<string, number>>((totals, expense) => {
+      const date = this.budgetDate(expense)!;
+      totals[date] = (totals[date] ?? 0) + expense.amount;
       return totals;
     }, {});
     let overspendingDays = 0;
     for (let day = 1; day <= now.getDate(); day++) {
       const date = new Date(now.getFullYear(), now.getMonth(), day);
-      const limit = await this.limitForDate(expenses, monthSpendable, date);
+      const limit = await this.limitForDate(budgetExpenses, monthSpendable, date);
       if ((expensesByDate[localDate(date)] ?? 0) > limit) overspendingDays++;
     }
 
@@ -72,6 +82,7 @@ export class FinanceService {
       overspentYesterday: yesterdayDate.getMonth() === now.getMonth() && yesterdaySpent > yesterdayLimit,
       remainingDays,
       expenses: expenses.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      totalSpent,
       categoryTotals,
       overspendingDays,
     };
@@ -80,6 +91,9 @@ export class FinanceService {
   async addExpense(expense: Omit<Expense, 'id' | 'createdAt'>): Promise<number> {
     if (expense.amount <= 0 || !expense.date) {
       throw new Error('Expense requires a positive amount and date.');
+    }
+    if (expense.paymentMethod === 'Credit Card' && !expense.cardId) {
+      throw new Error('Select a credit card for this expense.');
     }
     return Number(
       await this.db.expenses.add({ ...expense, createdAt: new Date().toISOString() }),
@@ -92,15 +106,20 @@ export class FinanceService {
     date: Date,
   ): Promise<number> {
     const startSpent = expenses
-      .filter((expense) => expense.date < localDate(date))
+      .filter((expense) => this.budgetDate(expense)! < localDate(date))
       .reduce((sum, expense) => sum + expense.amount, 0);
     return (monthSpendable - startSpent) / (daysInMonth(date) - date.getDate() + 1);
   }
 
   private sumOnDate(expenses: Expense[], date: string): number {
     return expenses
-      .filter((expense) => expense.date === date)
+      .filter((expense) => this.budgetDate(expense) === date)
       .reduce((sum, expense) => sum + expense.amount, 0);
+  }
+
+  private budgetDate(expense: Expense): string | undefined {
+    if (expense.paymentMethod !== 'Credit Card') return expense.date;
+    return expense.cardPaidAt?.slice(0, 10);
   }
 }
 

@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CardsService } from '../core/cards.service';
-import { CardRecommendation, CreditCard } from '../core/models';
+import { CardBalance, CardRecommendation, CreditCard } from '../core/models';
 import { ProfileService } from '../core/profile.service';
 
 @Component({
@@ -32,6 +32,19 @@ import { ProfileService } from '../core/profile.service';
         <div class="reward-row"><span>Estimated reward</span><strong>{{ result.estimatedReward }}</strong></div>
         <div class="tip-box"><span>Tip</span>{{ result.tip }}</div>
       </article>
+    }
+
+    @if (balances().length) {
+      <section class="section-block card outstanding-section">
+        <div class="section-heading"><h2>Card payments due</h2><span>Not deducted yet</span></div>
+        @for (balance of balances(); track balance.card.id) {
+          <div class="card-balance-row">
+            <div><strong>{{ balance.card.name }}</strong><small>{{ balance.unpaidExpenses }} unpaid {{ balance.unpaidExpenses === 1 ? 'expense' : 'expenses' }}</small></div>
+            <strong class="negative-amount">{{ profiles.money(-balance.outstanding) }}</strong>
+            <button class="button primary compact" (click)="markPaid(balance)">Pay and deduct</button>
+          </div>
+        }
+      </section>
     }
 
     <section class="section-block">
@@ -77,6 +90,7 @@ export class CardsComponent implements OnInit {
   readonly profiles = inject(ProfileService);
   private readonly service = inject(CardsService);
   readonly cards = signal<CreditCard[]>([]);
+  readonly balances = signal<CardBalance[]>([]);
   readonly recommendation = signal<CardRecommendation | null>(null);
   readonly showCard = signal(false);
   readonly thinking = signal(false);
@@ -129,8 +143,22 @@ export class CardsComponent implements OnInit {
 
   async remove(card: CreditCard): Promise<void> {
     if (card.id === undefined || !window.confirm(`Delete ${card.name}?`)) return;
-    await this.service.remove(card.id);
-    await this.load();
+    try {
+      await this.service.remove(card.id);
+      await this.load();
+    } catch (error) {
+      this.error.set(this.message(error));
+    }
+  }
+
+  async markPaid(balance: CardBalance): Promise<void> {
+    if (!window.confirm(`Mark ${balance.card.name} payment of ${this.profiles.money(balance.outstanding)} as paid? This will deduct it from this month's budget.`)) return;
+    try {
+      await this.service.markPaid(balance.card.id!);
+      await this.load();
+    } catch (error) {
+      this.error.set(this.message(error));
+    }
   }
 
   closeModal(event: MouseEvent): void {
@@ -139,7 +167,9 @@ export class CardsComponent implements OnInit {
 
   private async load(): Promise<void> {
     await this.profiles.load();
-    this.cards.set(await this.service.list());
+    const [cards, balances] = await Promise.all([this.service.list(), this.service.balances()]);
+    this.cards.set(cards);
+    this.balances.set(balances);
   }
 
   private message(error: unknown): string {

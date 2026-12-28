@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { CardsService } from '../core/cards.service';
 import { localDate } from '../core/date.util';
 import { FinanceService, FinanceSnapshot, SavingsService } from '../core/finance.service';
-import { CreditCard, ExpenseCategory, PaymentMethod, SavingsChecklistItem } from '../core/models';
+import { CardBalance, CreditCard, ExpenseCategory, PaymentMethod, SavingsChecklistItem } from '../core/models';
 import { ProfileService } from '../core/profile.service';
 
 @Component({
@@ -20,6 +20,10 @@ import { ProfileService } from '../core/profile.service';
     @if (snapshot(); as data) {
       <section class="overview-grid">
         <article class="card finance-stat">
+          <span>Total spent</span><strong class="negative-amount">{{ profiles.money(-data.totalSpent) }}</strong>
+          <small>Cash, UPI, and unpaid card purchases</small>
+        </article>
+        <article class="card finance-stat">
           <span>Spendable pool</span><strong>{{ profiles.money(data.monthSpendable) }}</strong>
           <small>Salary minus bills and declared savings</small>
         </article>
@@ -32,6 +36,19 @@ import { ProfileService } from '../core/profile.service';
           <small>{{ profiles.money(data.dailyLimit - data.todaySpent) }} available today</small>
         </article>
       </section>
+
+      @if (cardBalances().length) {
+        <section class="card card-reminder">
+          <div class="section-heading"><h2>Card payments pending</h2><span>Not deducted yet</span></div>
+          @for (balance of cardBalances(); track balance.card.id) {
+            <div class="card-balance-row">
+              <div><strong>{{ balance.card.name }}</strong><small>{{ balance.unpaidExpenses }} unpaid {{ balance.unpaidExpenses === 1 ? 'expense' : 'expenses' }}</small></div>
+              <strong class="negative-amount">{{ profiles.money(-balance.outstanding) }}</strong>
+              <button class="button secondary compact" (click)="markCardPaid(balance.card.id!)">Pay and deduct</button>
+            </div>
+          }
+        </section>
+      }
 
       <section class="section-block card">
         <div class="section-heading"><h2>Spending by category</h2></div>
@@ -76,8 +93,8 @@ import { ProfileService } from '../core/profile.service';
         @for (expense of snapshot()?.expenses ?? []; track expense.id) {
           <div class="expense-row">
             <div class="expense-icon">{{ expense.category.slice(0, 1) }}</div>
-            <div><strong>{{ expense.category }}</strong><small>{{ expense.note || expense.paymentMethod }} · {{ dateLabel(expense.date) }}</small></div>
-            <strong>{{ profiles.money(expense.amount) }}</strong>
+            <div><strong>{{ expense.category }}</strong><small>{{ expense.note || expense.paymentMethod }}{{ expense.cardId ? ' · ' + cardName(expense.cardId) : '' }} · {{ dateLabel(expense.date) }}{{ expense.cardId ? (expense.cardPaidAt ? ' · Paid' : ' · Due') : '' }}</small></div>
+            <strong class="negative-amount">{{ profiles.money(-expense.amount) }}</strong>
           </div>
         } @empty {
           <p class="empty-state">No expenses this month.</p>
@@ -130,6 +147,7 @@ export class FinanceComponent implements OnInit {
   readonly snapshot = signal<FinanceSnapshot | null>(null);
   readonly checklist = signal<SavingsChecklistItem[]>([]);
   readonly cards = signal<CreditCard[]>([]);
+  readonly cardBalances = signal<CardBalance[]>([]);
   readonly error = signal('');
   readonly showExpense = signal(false);
   readonly saving = signal(false);
@@ -150,14 +168,31 @@ export class FinanceComponent implements OnInit {
   async load(): Promise<void> {
     try {
       await this.profiles.load();
-      const [snapshot, checklist, cards] = await Promise.all([
+      const [snapshot, checklist, cards, cardBalances] = await Promise.all([
         this.finance.snapshot(),
         this.savings.items(),
         this.cardService.list(),
+        this.cardService.balances(),
       ]);
       this.snapshot.set(snapshot);
       this.checklist.set(checklist);
       this.cards.set(cards);
+      this.cardBalances.set(cardBalances);
+    } catch (error) {
+      this.error.set(this.message(error));
+    }
+  }
+
+  cardName(cardId: number): string {
+    return this.cards().find((card) => card.id === cardId)?.name ?? 'Card';
+  }
+
+  async markCardPaid(cardId: number): Promise<void> {
+    const balance = this.cardBalances().find((item) => item.card.id === cardId);
+    if (balance && !window.confirm(`Mark ${balance.card.name} payment of ${this.profiles.money(balance.outstanding)} paid? This will deduct it from this month's budget.`)) return;
+    try {
+      await this.cardService.markPaid(cardId);
+      await this.load();
     } catch (error) {
       this.error.set(this.message(error));
     }

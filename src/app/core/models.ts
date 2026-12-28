@@ -44,6 +44,7 @@ export interface Expense {
   category: ExpenseCategory;
   paymentMethod: PaymentMethod;
   cardId?: number;
+  cardPaidAt?: string;
   date: string;
   note: string;
   createdAt: string;
@@ -70,6 +71,12 @@ export interface CreditCard {
   monthlyCap: number;
   offerNotes: string;
   createdAt: string;
+}
+
+export interface CardBalance {
+  card: CreditCard;
+  outstanding: number;
+  unpaidExpenses: number;
 }
 
 export interface MealNutrition {

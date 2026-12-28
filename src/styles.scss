@@ -717,7 +717,7 @@ textarea {
 }
 
 .overview-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .finance-stat {
@@ -746,6 +746,63 @@ textarea {
 .accent-stat {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
   background: var(--accent-soft);
+}
+
+.negative-amount {
+  color: var(--danger);
+  white-space: nowrap;
+}
+
+.card-reminder,
+.outstanding-section {
+  padding: 18px;
+  margin-top: 16px;
+  border-color: color-mix(in srgb, var(--warning) 30%, var(--line));
+}
+
+.card-balance-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.card-balance-row:first-of-type {
+  border-top: 0;
+}
+
+.card-balance-row > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.card-balance-row small {
+  margin-top: 3px;
+}
+
+.card-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  margin-top: 16px;
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--line));
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+}
+
+.card-alert > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card-alert span {
+  color: var(--muted);
+  font-size: 0.74rem;
 }
 
 .category-list > div {
@@ -1514,6 +1571,14 @@ textarea {
   .button-row {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .card-balance-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .card-balance-row .button {
+    grid-column: 1 / -1;
   }
 }
 

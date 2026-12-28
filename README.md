@@ -38,3 +38,7 @@ unknown routes so direct links such as `/briefing` and `/water` work.
 Dexie creates the `lifeos` IndexedDB database with profile, expense, checklist, card, meal, water,
 and AI report tables. Export and import are available in Settings. AI reports send only aggregated
 monthly totals. The Gemini API key is never hardcoded and remains in local IndexedDB.
+
+Credit card purchases are tracked separately and appear as unpaid card balances. They do not reduce
+the available salary budget until the user marks that card payment as paid. The settlement is then
+deducted from the current month's budget without removing the original purchase record.

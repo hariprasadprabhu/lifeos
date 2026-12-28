@@ -4,7 +4,8 @@ import { RouterLink } from '@angular/router';
 import { ProfileService } from '../core/profile.service';
 import { FinanceService, FinanceSnapshot, SavingsService } from '../core/finance.service';
 import { HealthService, HealthSnapshot } from '../core/health.service';
-import { SavingsChecklistItem } from '../core/models';
+import { CardBalance, SavingsChecklistItem } from '../core/models';
+import { CardsService } from '../core/cards.service';
 
 @Component({
   selector: 'app-home',
@@ -18,6 +19,13 @@ import { SavingsChecklistItem } from '../core/models';
       </div>
       <a routerLink="/briefing" class="button secondary compact">Morning brief</a>
     </section>
+
+    @if (cardBalances().length) {
+      <a routerLink="/cards" class="card card-alert">
+        <div><strong>Card payment pending</strong><span>{{ cardBalances().length }} {{ cardBalances().length === 1 ? 'card' : 'cards' }} · tracked separately until paid</span></div>
+        <strong class="negative-amount">{{ profiles.money(-totalCardDue()) }}</strong>
+      </a>
+    }
 
     @if (loading()) {
       <div class="skeleton-grid"><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -93,9 +101,11 @@ export class HomeComponent implements OnInit {
   private readonly finance = inject(FinanceService);
   private readonly savings = inject(SavingsService);
   private readonly healthService = inject(HealthService);
+  private readonly cards = inject(CardsService);
   readonly snapshot = signal<FinanceSnapshot | null>(null);
   readonly health = signal<HealthSnapshot | null>(null);
   readonly checklist = signal<SavingsChecklistItem[]>([]);
+  readonly cardBalances = signal<CardBalance[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
   readonly bars = [34, 58, 42, 70, 62, 88, 54, 76];
@@ -137,6 +147,10 @@ export class HomeComponent implements OnInit {
     return this.checklist().filter((item) => !item.completed);
   }
 
+  totalCardDue(): number {
+    return this.cardBalances().reduce((sum, balance) => sum + balance.outstanding, 0);
+  }
+
   ring(progress: number): string {
     return `conic-gradient(var(--accent) ${progress}%, var(--track) 0)`;
   }
@@ -154,14 +168,16 @@ export class HomeComponent implements OnInit {
   private async load(): Promise<void> {
     try {
       await this.profiles.load();
-      const [finance, health, checklist] = await Promise.all([
+      const [finance, health, checklist, cardBalances] = await Promise.all([
         this.finance.snapshot(),
         this.healthService.today(),
         this.savings.items(),
+        this.cards.balances(),
       ]);
       this.snapshot.set(finance);
       this.health.set(health);
       this.checklist.set(checklist);
+      this.cardBalances.set(cardBalances);
     } catch (error) {
       this.error.set(error instanceof Error ? error.message : 'Could not load dashboard.');
     } finally {
