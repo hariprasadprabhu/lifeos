@@ -8,7 +8,7 @@ import { ProfileService } from '../core/profile.service';
   template: `
     <div class="app-shell">
       <header class="top-bar">
-        <a routerLink="/home" class="wordmark">Life<span>OS</span></a>
+        <a routerLink="/home" class="wordmark"><b aria-hidden="true">♥</b> Life<span>OS</span></a>
         <div class="top-actions">
           <button class="theme-button" type="button" (click)="toggleTheme()" aria-label="Toggle theme">
             {{ isDark() ? 'Light' : 'Dark' }}

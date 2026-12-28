@@ -10,7 +10,7 @@ import { GeminiModel, Profile } from '../core/models';
   template: `
     <main class="onboarding">
       <section class="onboarding-panel">
-        <div class="brand-mark">L</div>
+        <div class="brand-mark" aria-label="LifeOS">♥</div>
         <p class="eyebrow">LIFEOS SETUP</p>
         <h1>{{ headings[step()] }}</h1>
         <p class="muted">{{ descriptions[step()] }}</p>
