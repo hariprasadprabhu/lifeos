@@ -47,10 +47,15 @@ export class HealthService {
         fat: Math.max(0, result.fat),
       },
       nextMealSuggestion: result.nextMealSuggestion,
+      estimationNotes: result.estimationNotes,
       createdAt: new Date().toISOString(),
     };
     await this.db.meals.add(meal);
     return meal;
+  }
+
+  async removeMeal(id: number): Promise<void> {
+    await this.db.meals.delete(id);
   }
 
   async addWater(amountMl: 250 | 500): Promise<void> {

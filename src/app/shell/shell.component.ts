@@ -2,6 +2,8 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ProfileService } from '../core/profile.service';
 import { FinanceService, MonthCloseSummary } from '../core/finance.service';
+import { CoachService } from '../core/coach.service';
+import { AiReport } from '../core/models';
 
 @Component({
   selector: 'app-shell',
@@ -49,6 +51,13 @@ import { FinanceService, MonthCloseSummary } from '../core/finance.service';
               </div>
             }
             <button class="button primary full-width" (click)="closeMonth()">Done — start {{ currentMonthLabel() }}</button>
+            @if (monthlyReview()) {
+              <a class="button secondary full-width" routerLink="/coach" [queryParams]="{ month: monthlyReview()!.month }">Review outcomes and add context</a>
+            } @else if (reviewLoading()) {
+              <p class="muted form-note">Preparing {{ summary.previousMonthLabel }} outcomes…</p>
+            } @else if (reviewError()) {
+              <p class="error-banner">{{ reviewError() }}</p>
+            }
             <button class="button secondary full-width" (click)="reviewMonth(summary.previousMonthKey)">Review and edit {{ summary.previousMonthLabel }}</button>
           </section>
         </div>
@@ -59,8 +68,12 @@ import { FinanceService, MonthCloseSummary } from '../core/finance.service';
 export class ShellComponent implements OnInit {
   readonly profiles = inject(ProfileService);
   private readonly finance = inject(FinanceService);
+  private readonly coach = inject(CoachService);
   private readonly router = inject(Router);
   readonly monthClose = signal<MonthCloseSummary | null>(null);
+  readonly monthlyReview = signal<AiReport | null>(null);
+  readonly reviewLoading = signal(false);
+  readonly reviewError = signal('');
   readonly initial = computed(() => this.profiles.profile()?.name.slice(0, 1).toUpperCase() || 'L');
   readonly isDark = computed(() => {
     const theme = this.profiles.profile()?.theme;
@@ -93,6 +106,20 @@ export class ShellComponent implements OnInit {
   }
 
   private async loadMonthClose(): Promise<void> {
-    this.monthClose.set(await this.finance.pendingMonthClose());
+    const pending = await this.finance.pendingMonthClose();
+    this.monthClose.set(pending);
+    if (!pending) return;
+    this.reviewLoading.set(true);
+    try {
+      this.monthlyReview.set(await this.coach.ensurePreviousMonthReview());
+    } catch (error) {
+      this.reviewError.set(
+        error instanceof Error
+          ? `Monthly review unavailable: ${error.message}`
+          : 'Monthly review unavailable.',
+      );
+    } finally {
+      this.reviewLoading.set(false);
+    }
   }
 }

@@ -18,8 +18,8 @@ import { ProfileService } from '../core/profile.service';
         </section>
 
         <section class="brief-budget card">
-          <span>SAFE TO SPEND TODAY</span>
-          <strong>{{ profiles.money(data.dailyLimit - data.todaySpent) }}</strong>
+          <span>RECOMMENDED SPEND TODAY</span>
+          <strong>{{ profiles.money(recommendedRemaining(data)) }}</strong>
           <div><span>{{ profiles.money(data.remainingPool) }} remaining month</span><span>{{ data.remainingDays }} days</span></div>
         </section>
       }
@@ -65,6 +65,10 @@ export class BriefingComponent implements OnInit {
 
   pending(): SavingsChecklistItem[] {
     return this.checklist().filter((item) => !item.completed);
+  }
+
+  recommendedRemaining(snapshot: FinanceSnapshot): number {
+    return Math.max(0, snapshot.conservativeDailyLimit - snapshot.todaySpent);
   }
 
   healthPercent(type: 'protein' | 'water'): number {

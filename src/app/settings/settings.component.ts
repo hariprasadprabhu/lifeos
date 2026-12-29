@@ -40,6 +40,30 @@ import { ProfileService } from '../core/profile.service';
         </section>
 
         <section class="card settings-section">
+          <div class="section-heading"><h2>Savings plan</h2><span>Protected from spending</span></div>
+          <label>Monthly savings target
+            <input name="monthly-savings-target" type="number" min="0" step="100" [(ngModel)]="profile.monthlySavingsTarget" required inputmode="decimal" />
+          </label>
+          <div class="list-heading"><strong>Future purchases</strong><button type="button" class="text-button" (click)="addFinancialGoal()">+ Add</button></div>
+          @for (goal of profile.financialGoals; track goal.id) {
+            <div class="financial-goal-editor">
+              <label>Goal<input [name]="'financial-goal-name-' + goal.id" [(ngModel)]="goal.name" required placeholder="Bike, home, travel" /></label>
+              <div class="three-column">
+                <label>Worth<input [name]="'financial-goal-amount-' + goal.id" type="number" min="1" [(ngModel)]="goal.targetAmount" required inputmode="decimal" /></label>
+                <label>Already saved<input [name]="'financial-goal-saved-' + goal.id" type="number" min="0" [max]="goal.targetAmount" [(ngModel)]="goal.savedAmount" required inputmode="decimal" /></label>
+                <label>Years<input [name]="'financial-goal-years-' + goal.id" type="number" min="1" step="0.5" [(ngModel)]="goal.targetYears" required inputmode="decimal" /></label>
+              </div>
+              <div class="financial-goal-footer">
+                <strong>{{ profiles.money(goalMonthlySaving(goal)) }} / month</strong>
+                <button type="button" class="text-button" (click)="removeFinancialGoal($index)">Remove</button>
+              </div>
+            </div>
+          } @empty {
+            <p class="empty-state">Add a future purchase to calculate its required monthly saving.</p>
+          }
+        </section>
+
+        <section class="card settings-section">
           <div class="section-heading"><h2>Daily health</h2></div>
           <div class="three-column">
             <label>Calories<input name="calories" type="number" min="500" [(ngModel)]="profile.calorieTarget" required /></label>
@@ -83,7 +107,7 @@ import { ProfileService } from '../core/profile.service';
   `,
 })
 export class SettingsComponent implements OnInit {
-  private readonly profiles = inject(ProfileService);
+  readonly profiles = inject(ProfileService);
   private readonly backup = inject(BackupService);
   private readonly router = inject(Router);
   readonly draft = signal<Profile | null>(null);
@@ -118,6 +142,45 @@ export class SettingsComponent implements OnInit {
   removeGoal(index: number): void {
     this.draft.update((profile) =>
       profile ? { ...profile, savingsGoals: profile.savingsGoals.filter((_, i) => i !== index) } : profile,
+    );
+  }
+
+  addFinancialGoal(): void {
+    this.draft.update((profile) =>
+      profile
+        ? {
+            ...profile,
+            financialGoals: [
+              ...profile.financialGoals,
+              {
+                id: crypto.randomUUID(),
+                name: '',
+                targetAmount: 0,
+                savedAmount: 0,
+                targetYears: 1,
+              },
+            ],
+          }
+        : profile,
+    );
+  }
+
+  removeFinancialGoal(index: number): void {
+    this.draft.update((profile) =>
+      profile
+        ? { ...profile, financialGoals: profile.financialGoals.filter((_, i) => i !== index) }
+        : profile,
+    );
+  }
+
+  goalMonthlySaving(goal: {
+    targetAmount: number;
+    savedAmount: number;
+    targetYears: number;
+  }): number {
+    return (
+      Math.max(0, goal.targetAmount - goal.savedAmount) /
+      Math.max(1, goal.targetYears * 12)
     );
   }
 

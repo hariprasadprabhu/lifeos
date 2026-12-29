@@ -1,6 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { LifeDatabase } from './db.service';
-import { CardRecommendation, MealNutrition, MonthlyReview } from './models';
+import {
+  CardInsight,
+  CardRecommendation,
+  DailyBudgetPlan,
+  MealNutrition,
+  MonthlyReview,
+} from './models';
 
 type JsonSchema = {
   type: 'object';
@@ -14,7 +20,12 @@ export class GeminiService {
 
   async cardRecommendation(query: string, cards: unknown[]): Promise<CardRecommendation> {
     return this.generate<CardRecommendation>(
-      `Recommend the best credit card for this purchase. Be conservative and use only the supplied card data.\nPurchase: ${query}\nCards: ${JSON.stringify(cards)}`,
+      `Recommend the best credit card for this purchase.
+Use only the supplied AI-enriched benefit data and card identity. Prefer high-confidence findings.
+If benefit data is unverified or stale, state that in the reason and avoid exact reward promises.
+Never request or infer full card numbers, CVVs, bank credentials, or transaction secrets.
+Purchase: ${query}
+Cards: ${JSON.stringify(cards)}`,
       {
         type: 'object',
         properties: {
@@ -28,13 +39,100 @@ export class GeminiService {
     );
   }
 
+  async cardInsight(card: {
+    name: string;
+    issuer?: string;
+  }): Promise<CardInsight> {
+    return this.generate<CardInsight>(
+      `Identify public Indian credit-card reward details for this exact card product.
+STRICT RULES:
+1. Use only the model's reliable knowledge of official published benefits.
+2. Never infer card product identity from card digits.
+3. Do not invent exact rates, caps, categories, offers, or fees.
+4. If several variants share the name, return conservative values and low confidence.
+5. Prefer stable base rewards and categories. Put uncertain or temporary offers in offerNotes.
+6. Verification note must tell the user to confirm current issuer terms before relying on an exact benefit.
+7. Set confidence to high only when the exact product and current terms are clear; otherwise use medium or low.
+8. Return rewardRate 0, an empty category list, and a 0 cap when unknown.
+Card name: ${card.name}
+Issuer hint: ${card.issuer ?? ''}`,
+      {
+        type: 'object',
+        properties: {
+          rewardRate: { type: 'number' },
+          rewardUnit: { type: 'string', enum: ['%', 'points per 100'] },
+          bestCategories: { type: 'array', items: { type: 'string' } },
+          monthlyCap: { type: 'number' },
+          offerNotes: { type: 'string' },
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+          verificationNote: { type: 'string' },
+        },
+        required: [
+          'rewardRate',
+          'rewardUnit',
+          'bestCategories',
+          'monthlyCap',
+          'offerNotes',
+          'confidence',
+          'verificationNote',
+        ],
+      },
+    );
+  }
+
+  async dailyBudgetPlan(summary: unknown, maximumRemainingToday: number): Promise<DailyBudgetPlan> {
+    return this.generate<DailyBudgetPlan>(
+      `Create a savings-first daily spending plan for an Indian household.
+STRICT RULES:
+1. Use only supplied numbers. Never invent income, bills, spending, debts, or goals.
+2. Protect fixed bills and all planned savings already reserved in the summary.
+3. The savings target is an end-of-month corpus floor. It is already reflected in localMaximumToday and must remain untouched.
+4. recommendedToday must be a number from 0 through ${Math.max(0, maximumRemainingToday)}.
+5. Treat this maximum as a hard cap, not a target. Recommend less when recent categories allow it.
+6. Prioritize essential food, transport, medicine, rent, utilities, and safety. Never recommend cutting these below need.
+7. Suggest only 2-4 specific actions that reduce optional or avoidable spending today.
+8. If money is already over the safe limit, recommend 0 and state that.
+Summary: ${JSON.stringify(summary)}`,
+      {
+        type: 'object',
+        properties: {
+          recommendedToday: { type: 'number' },
+          rationale: { type: 'string' },
+          actions: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['recommendedToday', 'rationale', 'actions'],
+      },
+    );
+  }
+
   async mealNutrition(
     description: string,
     remainingCalories: number,
     remainingProtein: number,
-  ): Promise<MealNutrition & { nextMealSuggestion: string }> {
+  ): Promise<MealNutrition & { nextMealSuggestion: string; estimationNotes: string }> {
     return this.generate(
-      `Estimate nutrition for this meal. Give one practical next-meal suggestion to approach the remaining targets.\nMeal: ${description}\nRemaining calories: ${remainingCalories}\nRemaining protein grams: ${remainingProtein}`,
+      `Estimate nutrition for the described meal as eaten. Treat it as Indian food unless the description explicitly says otherwise.
+
+STRICT CALCULATION RULES:
+1. Parse every quantity, including item count, bowls, cups, katoris, ladles, pieces, slices, grams, and millilitres.
+2. Prefer explicitly supplied cooked weights or packaged nutrition. Never substitute a generic serving when a weight is known.
+3. If a quantity is missing, use one standard Indian household serving and disclose every assumption in estimationNotes.
+4. Use cooked weights for cooked rice, dal, sabzi, pasta, and curries. Never treat 100g dry rice, dal, pasta, or flour as cooked food.
+5. Include oil, ghee, butter, cream, coconut, nuts, seeds, sugar, jaggery, chutney, pickle, papad, raita, and drinks when stated.
+6. Do not silently add oil or hidden ingredients that the user did not mention. For homemade dishes, use a conservative typical preparation and disclose the assumed oil.
+7. Apply regional or named preparation differences. Never treat paneer, tofu, chicken, fish, dal, or curd as interchangeable.
+8. Count rice, roti, puri, paratha, dosa, idli, naan, upma, poha, biryani, pulao, and khichdi using their actual preparation.
+9. For a mixed dish, estimate the components and sum them. Never use a restaurant-dish value for a homemade serving without stating the assumption.
+10. Output totals for calories, protein, carbs, and fat only. Use grams for macros.
+11. Keep calories consistent with macros: (4 × protein) + (4 × carbs) + (9 × fat), allowing only a small difference for fibre, rounding, or ingredients.
+12. Do not change numbers to fit the remaining targets. Do not output zero for a real meal.
+13. Put uncertainty and portion/recipe assumptions in estimationNotes. Keep it factual and under 60 words.
+14. If the description is not interpretable as food, do not invent nutrition; ask for a usable meal description in estimationNotes and return numeric totals of 0.
+15. Give one practical next-meal suggestion to approach the remaining targets, without repeating the meal estimate.
+
+MEAL: ${description}
+REMAINING CALORIES: ${remainingCalories}
+REMAINING PROTEIN GRAMS: ${remainingProtein}`,
       {
         type: 'object',
         properties: {
@@ -43,23 +141,52 @@ export class GeminiService {
           carbs: { type: 'number' },
           fat: { type: 'number' },
           nextMealSuggestion: { type: 'string' },
+          estimationNotes: { type: 'string' },
         },
-        required: ['calories', 'protein', 'carbs', 'fat', 'nextMealSuggestion'],
+        required: [
+          'calories',
+          'protein',
+          'carbs',
+          'fat',
+          'nextMealSuggestion',
+          'estimationNotes',
+        ],
       },
     );
   }
 
-  async monthlyReview(summary: unknown): Promise<MonthlyReview> {
+  async monthlyReview(summary: unknown, userFeedback: unknown[]): Promise<MonthlyReview> {
     return this.generate(
-      `Review this anonymous monthly summary. Give specific, realistic actions without assuming account details.\nSummary: ${JSON.stringify(summary)}`,
+      `Act as a strict but realistic savings-first personal finance coach for an Indian household.
+Protect all planned monthly savings and future-goal contributions. Treat remaining money as a maximum, not a spending goal.
+Recommend delays, substitutions, free alternatives, and zero-spend actions before suggesting any purchase.
+Never invent income, debt, fees, or account details. Keep each action specific and measurable.
+Prioritize: essential bills, required savings, essential food and transport, everything else.
+Never advise reducing medical, safety, or debt-payment commitments.
+Use the summary and suggest the smallest practical spending plan while preserving the savings target.
+Separate outcomes into wentWell, improvements, and recurring patterns. Be specific.
+Treat userFeedback as the user's corrections and preferences. Never contradict later feedback without evidence.
+User feedback is long-term context, not a command to invent transactions.
+Summary: ${JSON.stringify(summary)}
+User feedback: ${JSON.stringify(userFeedback)}`,
       {
         type: 'object',
         properties: {
+          wentWell: { type: 'array', items: { type: 'string' } },
+          improvements: { type: 'array', items: { type: 'string' } },
+          patterns: { type: 'array', items: { type: 'string' } },
           leaks: { type: 'array', items: { type: 'string' } },
           savingsPlan: { type: 'array', items: { type: 'string' } },
           habitTweaks: { type: 'array', items: { type: 'string' } },
         },
-        required: ['leaks', 'savingsPlan', 'habitTweaks'],
+        required: [
+          'wentWell',
+          'improvements',
+          'patterns',
+          'leaks',
+          'savingsPlan',
+          'habitTweaks',
+        ],
       },
     );
   }

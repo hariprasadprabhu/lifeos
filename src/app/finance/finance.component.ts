@@ -1,15 +1,16 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CardsService } from '../core/cards.service';
 import { localDate, monthKey } from '../core/date.util';
 import { FinanceService, FinanceSnapshot, MonthCloseSummary, SavingsService } from '../core/finance.service';
+import { DailyBudgetAiService } from '../core/daily-budget-ai.service';
 import { CardBalance, CreditCard, Expense, ExpenseCategory, IncomeEntry, IncomeType, PaymentMethod, SavingsChecklistItem } from '../core/models';
 import { ProfileService } from '../core/profile.service';
 
 @Component({
   selector: 'app-finance',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <section class="page-heading">
       <div><p class="eyebrow">MONEY</p><h1>Finance</h1></div>
@@ -21,9 +22,23 @@ import { ProfileService } from '../core/profile.service';
           </button>
         }
         <button class="button secondary compact" (click)="openIncome()" [disabled]="!canEdit()">+ Income</button>
+        <button class="button secondary compact" (click)="openSavingsTarget()" [disabled]="!canEdit()">Savings target</button>
         <button class="button primary compact" (click)="openExpense()" [disabled]="!canEdit()">+ Expense</button>
       </div>
     </section>
+
+    @if (profiles.profile()?.financialGoals?.length) {
+      <section class="card future-goals-card">
+        <div class="section-heading"><h2>Future purchase goals</h2><a routerLink="/settings" class="text-button">Edit</a></div>
+        @for (goal of profiles.profile()!.financialGoals; track goal.id) {
+          <div class="future-goal-row">
+            <div><strong>{{ goal.name }}</strong><small>{{ goal.targetYears }} years · {{ profiles.money(goal.savedAmount) }} saved</small></div>
+            <strong>{{ profiles.money(goalMonthlySaving(goal)) }} / month</strong>
+            <div class="progress-bar"><i [style.width.%]="goalProgress(goal)"></i></div>
+          </div>
+        }
+      </section>
+    }
 
     @if (error()) { <p class="error-banner">{{ error() }}</p> }
     @if (pendingClose(); as summary) {
@@ -42,17 +57,44 @@ import { ProfileService } from '../core/profile.service';
           <small>Cash, UPI, and unpaid card purchases</small>
         </article>
         <article class="card finance-stat">
-          <span>Spendable pool</span><strong>{{ profiles.money(data.monthSpendable) }}</strong>
-          <small>{{ profiles.money(data.monthlyIncome) }} income minus bills and savings</small>
+          <span>Total corpus</span><strong>{{ profiles.money(data.monthSpendable) }}</strong>
+          <small>Income minus fixed bills and goal transfers</small>
         </article>
         <article class="card finance-stat accent-stat">
-          <span>Remaining this month</span><strong>{{ profiles.money(data.remainingPool) }}</strong>
-          <small>{{ data.remainingDays }} days left</small>
+          <span>Corpus remaining</span><strong>{{ profiles.money(data.corpusBalance) }}</strong>
+          <small>{{ profiles.money(data.monthlySavingsTarget) }} minimum floor · {{ data.remainingDays }} days left</small>
         </article>
         <article class="card finance-stat">
           <span>Daily safe limit</span><strong>{{ profiles.money(data.dailyLimit) }}</strong>
           <small>{{ profiles.money(data.dailyLimit - data.todaySpent) }} available today</small>
         </article>
+      </section>
+
+      <section class="card savings-plan-card">
+        <div class="section-heading"><h2>Savings-first plan</h2><span>{{ profiles.money(data.monthlySavingsTarget) }} end-of-month floor</span></div>
+        <div class="savings-plan-grid">
+          <div><span>Recommended today</span><strong>{{ profiles.money(recommendedRemaining(data)) }}</strong><small>20% reserve for extra saving</small></div>
+          <div><span>Unused yesterday</span><strong>{{ profiles.money(data.unusedYesterdayBudget) }}</strong><small>Move this to savings if possible</small></div>
+          <div><span>Safe spending left</span><strong>{{ profiles.money(data.remainingPool) }}</strong><small>Above the {{ profiles.money(data.monthlySavingsTarget) }} corpus floor</small></div>
+        </div>
+        @if (budgetAi.plan(); as plan) {
+          <div class="ai-budget-plan">
+            <div><span>AI plan for today{{ planAge() }}</span><strong>{{ profiles.money(plan.recommendedToday) }}</strong></div>
+            <p>{{ plan.rationale }}</p>
+            <ul>
+              @for (action of plan.actions; track action) { <li>{{ action }}</li> }
+            </ul>
+          </div>
+        } @else if (budgetAi.planning()) {
+          <p class="savings-plan-note">AI is recalculating today's spending plan…</p>
+        } @else if (budgetAi.error()) {
+          <p class="error-banner">{{ budgetAi.error() }}</p>
+        }
+        @if (data.savingsShortfall > 0) {
+          <p class="error-banner">Income is {{ profiles.money(data.savingsShortfall) }} short of bills and savings targets.</p>
+        } @else {
+          <p class="savings-plan-note">Spend only on planned needs. Any amount below the recommended cap becomes extra savings.</p>
+        }
       </section>
 
       @if (data.previousMonthIncome || data.previousMonthSpent) {
@@ -78,14 +120,14 @@ import { ProfileService } from '../core/profile.service';
 
       </section>
 
-      @if (cardBalances().length) {
+      @if (dueCardBalances().length) {
         <section class="card card-reminder">
           <div class="section-heading"><h2>Card payments pending</h2><span>Not deducted yet</span></div>
-          @for (balance of cardBalances(); track balance.card.id) {
+          @for (balance of dueCardBalances(); track balance.card.id) {
             <div class="card-balance-row">
               <div><strong>{{ balance.card.name }}</strong><small>{{ balance.unpaidExpenses }} unpaid {{ balance.unpaidExpenses === 1 ? 'expense' : 'expenses' }}</small></div>
               <strong class="negative-amount">{{ profiles.money(-balance.outstanding) }}</strong>
-              <button class="button secondary compact" (click)="markCardPaid(balance.card.id!)" [disabled]="!canEdit()">Pay and deduct</button>
+              <a class="button secondary compact" routerLink="/cards">Pay bill</a>
             </div>
           }
         </section>
@@ -152,6 +194,9 @@ import { ProfileService } from '../core/profile.service';
           <form #expenseForm="ngForm" (ngSubmit)="saveExpense()">
             <label>Amount
               <input name="amount" type="number" min="0.01" step="0.01" [(ngModel)]="expenseAmount" required inputmode="decimal" autofocus />
+              @if (snapshot(); as data) {
+                <small class="spend-warning">Recommended remaining today: {{ profiles.money(recommendedRemaining(data)) }}</small>
+              }
             </label>
             <div class="two-column">
               <label>Category
@@ -167,9 +212,19 @@ import { ProfileService } from '../core/profile.service';
               <select name="payment" [(ngModel)]="paymentSelection">
                 <option value="UPI">UPI</option>
                 <option value="Cash">Cash</option>
-                @for (card of cards(); track card.id) { <option [value]="'card:' + card.id">{{ card.name }}</option> }
+                <optgroup label="Credit Card">
+                  @for (card of cards(); track card.id) {
+                    <option [value]="'card:' + card.id">{{ card.name }}{{ card.lastFour ? ' •••• ' + card.lastFour : '' }}</option>
+                  }
+                  @empty {
+                    <option disabled>No cards saved</option>
+                  }
+                </optgroup>
               </select>
             </label>
+            @if (!cards().length) {
+              <p class="form-note">Add a card first from <a class="text-button" routerLink="/cards" (click)="closeExpenseSheet()">Cards</a>.</p>
+            }
             <label>Note <span class="muted">(optional)</span>
               <input name="note" [(ngModel)]="expenseNote" placeholder="What was it for?" maxlength="120" />
             </label>
@@ -201,6 +256,22 @@ import { ProfileService } from '../core/profile.service';
         </section>
       </div>
     }
+
+    @if (showSavingsTarget()) {
+      <div class="modal-backdrop" (click)="closeSavingsTarget($event)">
+        <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="savings-title">
+          <div class="modal-handle"></div>
+          <div class="section-heading"><h2 id="savings-title">Monthly savings target</h2><button class="icon-button" (click)="showSavingsTarget.set(false)" aria-label="Close">×</button></div>
+          <p class="muted">This amount remains as a minimum corpus floor at month end. It is not deducted from the total corpus.</p>
+          <form #targetForm="ngForm" (ngSubmit)="saveSavingsTarget()">
+            <label>Target amount
+              <input name="savings-target" type="number" min="0" step="100" [(ngModel)]="savingsTarget" required inputmode="decimal" autofocus />
+            </label>
+            <button class="button primary full-width" [disabled]="targetForm.invalid || savingTarget()">{{ savingTarget() ? 'Saving…' : 'Save target and recalculate' }}</button>
+          </form>
+        </section>
+      </div>
+    }
   `,
 })
 export class FinanceComponent implements OnInit {
@@ -208,6 +279,7 @@ export class FinanceComponent implements OnInit {
   private readonly finance = inject(FinanceService);
   private readonly savings = inject(SavingsService);
   private readonly cardService = inject(CardsService);
+  readonly budgetAi = inject(DailyBudgetAiService);
   private readonly route = inject(ActivatedRoute);
   readonly snapshot = signal<FinanceSnapshot | null>(null);
   readonly checklist = signal<SavingsChecklistItem[]>([]);
@@ -218,6 +290,8 @@ export class FinanceComponent implements OnInit {
   readonly saving = signal(false);
   readonly showIncome = signal(false);
   readonly savingIncome = signal(false);
+  readonly showSavingsTarget = signal(false);
+  readonly savingTarget = signal(false);
   readonly pendingClose = signal<MonthCloseSummary | null>(null);
   readonly pastEditingEnabled = signal(false);
   readonly categories: ExpenseCategory[] = ['Food', 'Travel', 'Shopping', 'Bills', 'Entertainment', 'Other'];
@@ -236,6 +310,7 @@ export class FinanceComponent implements OnInit {
   readonly incomeTypes: IncomeType[] = ['Salary', 'Bonus', 'Share profit', 'Other'];
   taskTitle = '';
   taskAmount = 0;
+  savingsTarget = 0;
 
   ngOnInit(): void {
     const reviewMonth = this.route.snapshot.queryParamMap.get('month');
@@ -303,6 +378,10 @@ export class FinanceComponent implements OnInit {
     return this.cards().find((card) => card.id === cardId)?.name ?? 'Card';
   }
 
+  dueCardBalances(): CardBalance[] {
+    return this.cardBalances().filter((balance) => balance.outstanding > 0);
+  }
+
   async markCardPaid(cardId: number): Promise<void> {
     if (!this.canEdit()) return;
     const balance = this.cardBalances().find((item) => item.card.id === cardId);
@@ -318,6 +397,29 @@ export class FinanceComponent implements OnInit {
   categoryShare(category: string, snapshot: FinanceSnapshot): number {
     const max = Math.max(...Object.values(snapshot.categoryTotals), 1);
     return ((snapshot.categoryTotals[category] ?? 0) / max) * 100;
+  }
+
+  recommendedRemaining(snapshot: FinanceSnapshot): number {
+    const aiRemaining = this.budgetAi.plan()?.recommendedToday;
+    return Math.max(
+      0,
+      Math.min(snapshot.conservativeDailyLimit - snapshot.todaySpent, aiRemaining ?? Number.POSITIVE_INFINITY),
+    );
+  }
+
+  goalMonthlySaving(goal: {
+    targetAmount: number;
+    savedAmount: number;
+    targetYears: number;
+  }): number {
+    return (
+      Math.max(0, goal.targetAmount - goal.savedAmount) /
+      Math.max(1, goal.targetYears * 12)
+    );
+  }
+
+  goalProgress(goal: { targetAmount: number; savedAmount: number }): number {
+    return Math.min(100, (goal.savedAmount / Math.max(1, goal.targetAmount)) * 100);
   }
 
   checklistProgress(): number {
@@ -353,6 +455,18 @@ export class FinanceComponent implements OnInit {
 
   async saveExpense(): Promise<void> {
     if (!this.canEdit()) return;
+    if (
+      this.selectedMonth === monthKey() &&
+      this.snapshot() &&
+      this.editingExpenseId === undefined &&
+      Number(this.expenseAmount) >
+        this.recommendedRemaining(this.snapshot()!) &&
+      !window.confirm(
+        `This expense is above today's savings-first limit. Spend ${this.profiles.money(Number(this.expenseAmount))} anyway?`,
+      )
+    ) {
+      return;
+    }
     this.saving.set(true);
     this.error.set('');
     try {
@@ -376,6 +490,7 @@ export class FinanceComponent implements OnInit {
       this.showExpense.set(false);
       this.resetExpense();
       await this.load();
+      this.budgetAi.markDirty();
     } catch (error) {
       this.error.set(this.message(error));
     } finally {
@@ -422,6 +537,36 @@ export class FinanceComponent implements OnInit {
     this.editingIncomeId = undefined;
   }
 
+  openSavingsTarget(): void {
+    if (!this.canEdit()) return;
+    this.savingsTarget = this.profiles.profile()?.monthlySavingsTarget ?? 0;
+    this.showSavingsTarget.set(true);
+  }
+
+  closeSavingsTarget(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.showSavingsTarget.set(false);
+  }
+
+  async saveSavingsTarget(): Promise<void> {
+    const profile = this.profiles.profile();
+    if (!profile || !this.canEdit()) return;
+    this.savingTarget.set(true);
+    this.error.set('');
+    try {
+      await this.profiles.save({
+        ...profile,
+        monthlySavingsTarget: Math.max(0, Number(this.savingsTarget) || 0),
+      });
+      this.showSavingsTarget.set(false);
+      await this.load();
+      this.budgetAi.markDirty();
+    } catch (error) {
+      this.error.set(this.message(error));
+    } finally {
+      this.savingTarget.set(false);
+    }
+  }
+
   async saveIncome(): Promise<void> {
     if (!this.canEdit()) return;
     this.savingIncome.set(true);
@@ -436,6 +581,7 @@ export class FinanceComponent implements OnInit {
       this.incomeAmount = 0;
       this.incomeNote = '';
       await this.load();
+      this.budgetAi.markDirty();
     } catch (error) {
       this.error.set(this.message(error));
     } finally {
@@ -449,6 +595,7 @@ export class FinanceComponent implements OnInit {
     try {
       await this.finance.deleteIncome(income.id);
       await this.load();
+      this.budgetAi.markDirty();
     } catch (error) {
       this.error.set(this.message(error));
     }
@@ -471,6 +618,15 @@ export class FinanceComponent implements OnInit {
 
   private message(error: unknown): string {
     return error instanceof Error ? error.message : 'Finance operation failed.';
+  }
+
+  planAge(): string {
+    const updatedAt = this.budgetAi.updatedAt();
+    if (updatedAt === null) return '';
+    return ` · updated ${new Date(updatedAt).toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit',
+    })}`;
   }
 
   private monthReference(): Date {

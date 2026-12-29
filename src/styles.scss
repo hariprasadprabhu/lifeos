@@ -425,6 +425,32 @@ small {
   padding: 18px;
 }
 
+.meal-guidelines {
+  padding: 14px 16px;
+  margin-top: 14px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.meal-guidelines ul {
+  padding-left: 18px;
+  margin: 7px 0 0;
+}
+
+.meal-guidelines li + li {
+  margin-top: 4px;
+}
+
+.estimate-note {
+  display: block;
+  max-width: 48ch;
+  margin-top: 6px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
 .progress-copy {
   color: var(--muted);
   font-size: 0.78rem;
@@ -758,6 +784,140 @@ textarea {
   font-size: 0.78rem;
 }
 
+.savings-plan-card {
+  padding: 18px;
+  margin-top: 14px;
+}
+
+.savings-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.savings-plan-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+}
+
+.savings-plan-grid span,
+.savings-plan-grid small,
+.spend-warning {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.savings-plan-grid strong {
+  font-size: 1.05rem;
+}
+
+.savings-plan-note {
+  margin: 13px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.spend-warning {
+  display: block;
+  margin-top: 7px;
+  color: var(--warning);
+}
+
+.financial-goal-editor {
+  padding: 16px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+
+.financial-goal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.savings-nudge {
+  margin-top: 14px;
+}
+
+.ai-budget-plan {
+  padding: 15px;
+  margin-top: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+
+.ai-budget-plan > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ai-budget-plan > div span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.ai-budget-plan > div strong {
+  font-size: 1.25rem;
+}
+
+.ai-budget-plan p {
+  margin: 10px 0;
+  font-size: 0.8rem;
+}
+
+.ai-budget-plan ul {
+  padding-left: 18px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.ai-budget-plan li + li {
+  margin-top: 5px;
+}
+
+.future-goals-card {
+  padding: 18px;
+  margin-top: 14px;
+}
+
+.future-goal-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.future-goal-row:first-of-type {
+  border-top: 0;
+}
+
+.future-goal-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.future-goal-row small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.future-goal-row .progress-bar {
+  grid-column: 1 / -1;
+  margin: 5px 0 0;
+}
+
 button:disabled,
 input:disabled {
   cursor: not-allowed;
@@ -936,6 +1096,89 @@ input:disabled {
   background: var(--accent-soft);
 }
 
+.card-usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+
+.card-usage-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card-usage-grid span,
+.credit-card > small {
+  font-size: 0.7rem;
+  opacity: 0.72;
+}
+
+.card-usage-grid strong {
+  font-size: 0.86rem;
+}
+
+.credit-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.card-utilization {
+  margin: 8px 0;
+}
+
+.credit-card .progress-bar {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.credit-card .progress-bar i {
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.expiry-warning {
+  color: var(--warning);
+  opacity: 1 !important;
+}
+
+.security-note {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.ai-refresh-button {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.coach-feedback {
+  padding: 18px;
+  margin-top: 16px;
+}
+
+.coach-feedback textarea {
+  min-height: 112px;
+  margin-bottom: 12px;
+}
+
+.saved-feedback {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.saved-feedback p {
+  padding: 11px 13px;
+  margin: 9px 0 0;
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .negative-amount {
   color: var(--danger);
   white-space: nowrap;
@@ -946,6 +1189,30 @@ input:disabled {
   padding: 18px;
   margin-top: 16px;
   border-color: color-mix(in srgb, var(--warning) 30%, var(--line));
+}
+
+.reminder-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  margin-top: 14px;
+}
+
+.reminder-card > div {
+  min-width: 0;
+}
+
+.reminder-card p {
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.reminder-card small {
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 
 .card-balance-row {
@@ -1332,6 +1599,17 @@ input:disabled {
   grid-template-columns: 1fr auto;
 }
 
+.meal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meal-delete {
+  color: var(--danger);
+  font-size: 1rem;
+}
+
 .macro-pill {
   padding: 7px 9px;
   border-radius: 10px;
@@ -1715,6 +1993,10 @@ input:disabled {
   }
 
   .overview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .savings-plan-grid {
     grid-template-columns: 1fr;
   }
 

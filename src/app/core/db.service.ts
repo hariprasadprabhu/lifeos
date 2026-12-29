@@ -4,6 +4,8 @@ import {
   AiReport,
   BackupData,
   CreditCard,
+  CardPayment,
+  CoachFeedback,
   Expense,
   IncomeEntry,
   MonthClose,
@@ -21,9 +23,11 @@ export class LifeDatabase extends Dexie {
   readonly monthClosures!: Table<MonthClose, string>;
   readonly savingsChecklist!: Table<SavingsChecklistItem, number>;
   readonly creditCards!: Table<CreditCard, number>;
+  readonly cardPayments!: Table<CardPayment, number>;
   readonly meals!: Table<Meal, number>;
   readonly waterLogs!: Table<WaterLog, number>;
   readonly aiReports!: Table<AiReport, number>;
+  readonly coachFeedback!: Table<CoachFeedback, number>;
 
   constructor() {
     super('lifeos');
@@ -61,10 +65,16 @@ export class LifeDatabase extends Dexie {
     this.version(4).stores({
       monthClosures: 'month, closedAt',
     });
+    this.version(5).stores({
+      cardPayments: '++id, cardId, date, createdAt',
+    });
+    this.version(6).stores({
+      coachFeedback: '++id, reportId, month, createdAt',
+    });
   }
 
   async exportAll(): Promise<BackupData> {
-    const [profile, expenses, incomes, monthClosures, savingsChecklist, creditCards, meals, waterLogs, aiReports] =
+    const [profile, expenses, incomes, monthClosures, savingsChecklist, creditCards, cardPayments, meals, waterLogs, aiReports, coachFeedback] =
       await Promise.all([
         this.profile.toArray(),
         this.expenses.toArray(),
@@ -72,13 +82,15 @@ export class LifeDatabase extends Dexie {
         this.monthClosures.toArray(),
         this.savingsChecklist.toArray(),
         this.creditCards.toArray(),
+        this.cardPayments.toArray(),
         this.meals.toArray(),
         this.waterLogs.toArray(),
         this.aiReports.toArray(),
+        this.coachFeedback.toArray(),
       ]);
 
     return {
-      version: 3,
+      version: 5,
       exportedAt: new Date().toISOString(),
       profile,
       expenses,
@@ -86,9 +98,11 @@ export class LifeDatabase extends Dexie {
       monthClosures,
       savingsChecklist,
       creditCards,
+      cardPayments,
       meals,
       waterLogs,
       aiReports,
+      coachFeedback,
     };
   }
 
@@ -109,9 +123,11 @@ export class LifeDatabase extends Dexie {
           this.monthClosures.bulkPut(value.monthClosures ?? []),
           this.savingsChecklist.bulkPut(value.savingsChecklist),
           this.creditCards.bulkPut(value.creditCards),
+          this.cardPayments.bulkPut(value.cardPayments ?? []),
           this.meals.bulkPut(value.meals),
           this.waterLogs.bulkPut(value.waterLogs),
           this.aiReports.bulkPut(value.aiReports),
+          this.coachFeedback.bulkPut(value.coachFeedback ?? []),
         ]);
       },
     );
@@ -122,15 +138,25 @@ function isBackupData(value: unknown): value is BackupData {
   if (!value || typeof value !== 'object') return false;
   const backup = value as Record<string, unknown>;
   return (
-    (backup['version'] === 1 || backup['version'] === 2 || backup['version'] === 3) &&
+    (backup['version'] === 1 ||
+      backup['version'] === 2 ||
+      backup['version'] === 3 ||
+      backup['version'] === 4 ||
+      backup['version'] === 5) &&
     Array.isArray(backup['profile']) &&
     Array.isArray(backup['expenses']) &&
     (backup['version'] === 1 || Array.isArray(backup['incomes'])) &&
-    (backup['version'] !== 3 || Array.isArray(backup['monthClosures'])) &&
+    ((backup['version'] === 1 || backup['version'] === 2) ||
+      Array.isArray(backup['monthClosures'])) &&
     Array.isArray(backup['savingsChecklist']) &&
     Array.isArray(backup['creditCards']) &&
+    ((backup['version'] === 1 ||
+      backup['version'] === 2 ||
+      backup['version'] === 3) ||
+      Array.isArray(backup['cardPayments'])) &&
     Array.isArray(backup['meals']) &&
     Array.isArray(backup['waterLogs']) &&
-    Array.isArray(backup['aiReports'])
+    Array.isArray(backup['aiReports']) &&
+    (backup['version'] !== 5 || Array.isArray(backup['coachFeedback']))
   );
 }

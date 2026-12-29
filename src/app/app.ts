@@ -1,5 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { WaterReminderService } from './core/water-reminder.service';
+import { DailyBudgetAiService } from './core/daily-budget-ai.service';
 
 @Component({
   imports: [RouterOutlet],
@@ -8,4 +10,8 @@ import { RouterOutlet } from '@angular/router';
   templateUrl: './app.html',
 })
 export class App {
+  constructor() {
+    inject(WaterReminderService);
+    inject(DailyBudgetAiService);
+  }
 }

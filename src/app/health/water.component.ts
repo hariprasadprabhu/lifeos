@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HealthService, HealthSnapshot } from '../core/health.service';
 import { ProfileService } from '../core/profile.service';
+import { WaterReminderService } from '../core/water-reminder.service';
 
 @Component({
   selector: 'app-water',
@@ -24,11 +25,37 @@ import { ProfileService } from '../core/profile.service';
         <span class="assistant-symbol">↗</span>
         <div><strong>Apple Shortcut ready</strong><p>Open <code>/water</code> for one-tap hydration logging.</p></div>
       </div>
+      <div class="card reminder-card">
+        <div>
+          <strong>90-minute water reminders</strong>
+          <p>
+            @if (reminders.enabled()) {
+              {{ reminderStatus() }}
+            } @else {
+              Get a native notification every 1.5 hours.
+            }
+          </p>
+          <small>Keep LifeOS open or running in the background.</small>
+        </div>
+        <button
+          class="button compact"
+          [class.primary]="!reminders.enabled()"
+          [class.secondary]="reminders.enabled()"
+          (click)="toggleReminders()"
+          [disabled]="!reminders.supported()"
+        >
+          {{ reminders.enabled() ? 'Turn off' : 'Enable' }}
+        </button>
+      </div>
+      @if (reminders.error()) {
+        <p class="error-banner" role="status">{{ reminders.error() }}</p>
+      }
     </section>
   `,
 })
 export class WaterComponent implements OnInit {
   readonly profiles = inject(ProfileService);
+  readonly reminders = inject(WaterReminderService);
   private readonly health = inject(HealthService);
   readonly snapshot = signal<HealthSnapshot | null>(null);
   readonly adding = signal(false);
@@ -48,6 +75,20 @@ export class WaterComponent implements OnInit {
 
   message(): string {
     return this.progress() >= 100 ? 'Daily goal complete' : this.progress() >= 50 ? 'Keep the flow going' : 'A sip moves the day';
+  }
+
+  reminderStatus(): string {
+    const nextAt = this.reminders.nextReminderAt();
+    if (nextAt === null) return 'Reminders are enabled.';
+    return `Next reminder at ${new Date(nextAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+  }
+
+  async toggleReminders(): Promise<void> {
+    if (this.reminders.enabled()) {
+      this.reminders.disable();
+      return;
+    }
+    await this.reminders.enable();
   }
 
   async add(amountMl: 250 | 500): Promise<void> {

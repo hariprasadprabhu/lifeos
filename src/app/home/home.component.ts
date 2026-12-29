@@ -20,9 +20,9 @@ import { CardsService } from '../core/cards.service';
       <a routerLink="/briefing" class="button secondary compact">Morning brief</a>
     </section>
 
-    @if (cardBalances().length) {
+    @if (dueCardCount()) {
       <a routerLink="/cards" class="card card-alert">
-        <div><strong>Card payment pending</strong><span>{{ cardBalances().length }} {{ cardBalances().length === 1 ? 'card' : 'cards' }} · tracked separately until paid</span></div>
+        <div><strong>Card payment pending</strong><span>{{ dueCardCount() }} {{ dueCardCount() === 1 ? 'card' : 'cards' }} · tracked separately until paid</span></div>
         <strong class="negative-amount">{{ profiles.money(-totalCardDue()) }}</strong>
       </a>
     }
@@ -34,7 +34,7 @@ import { CardsService } from '../core/cards.service';
     } @else {
       <section class="budget-card card">
         <div class="card-label-row">
-          <span>SAFE TO SPEND TODAY</span>
+          <span>RECOMMENDED SPEND TODAY</span>
           <span class="pill" [class.danger]="availableToday() < 0">{{ availableToday() < 0 ? 'Over budget' : 'On track' }}</span>
         </div>
         <div class="budget-main">
@@ -50,6 +50,13 @@ import { CardsService } from '../core/cards.service';
           <span>{{ snapshot()!.remainingDays }} days left</span>
         </div>
       </section>
+
+      @if (snapshot()!.unusedYesterdayBudget > 0) {
+        <section class="tip-box savings-nudge">
+          <span>Extra saving opportunity</span>
+          You did not use {{ profiles.money(snapshot()!.unusedYesterdayBudget) }} yesterday. Move it to savings.
+        </section>
+      }
 
       <section class="section-block">
         <div class="section-heading">
@@ -121,7 +128,7 @@ export class HomeComponent implements OnInit {
 
   availableToday(): number {
     const data = this.snapshot();
-    return data ? data.dailyLimit - data.todaySpent : 0;
+    return data ? Math.max(0, data.conservativeDailyLimit - data.todaySpent) : 0;
   }
 
   healthProgress(): number {
@@ -149,6 +156,10 @@ export class HomeComponent implements OnInit {
 
   totalCardDue(): number {
     return this.cardBalances().reduce((sum, balance) => sum + balance.outstanding, 0);
+  }
+
+  dueCardCount(): number {
+    return this.cardBalances().filter((balance) => balance.outstanding > 0).length;
   }
 
   ring(progress: number): string {

@@ -22,6 +22,14 @@ export interface SavingsGoal {
   targetAmount: number;
 }
 
+export interface FinancialGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  savedAmount: number;
+  targetYears: number;
+}
+
 export interface Profile {
   id: 'current';
   name: string;
@@ -29,6 +37,8 @@ export interface Profile {
   monthlySalary: number;
   fixedBills: FixedBill[];
   savingsGoals: SavingsGoal[];
+  monthlySavingsTarget: number;
+  financialGoals: FinancialGoal[];
   calorieTarget: number;
   proteinTarget: number;
   waterTargetLiters: number;
@@ -81,11 +91,25 @@ export interface SavingsChecklistItem {
 export interface CreditCard {
   id?: number;
   name: string;
+  cardholderName: string;
+  lastFour: string;
   rewardRate: number;
   rewardUnit: '%' | 'points per 100';
   bestCategories: string[];
   monthlyCap: number;
+  creditLimit: number;
+  expiryMonth: string;
   offerNotes: string;
+  aiCheckedAt?: string;
+  aiConfidence: 'high' | 'medium' | 'low' | 'unverified';
+  createdAt: string;
+}
+
+export interface CardPayment {
+  id?: number;
+  cardId: number;
+  amount: number;
+  date: string;
   createdAt: string;
 }
 
@@ -93,6 +117,9 @@ export interface CardBalance {
   card: CreditCard;
   outstanding: number;
   unpaidExpenses: number;
+  currentMonthSpent: number;
+  availableCredit: number;
+  utilizationPercent: number;
 }
 
 export interface MealNutrition {
@@ -108,6 +135,7 @@ export interface Meal {
   date: string;
   nutrition: MealNutrition;
   nextMealSuggestion: string;
+  estimationNotes?: string;
   createdAt: string;
 }
 
@@ -121,9 +149,18 @@ export interface WaterLog {
 export type AiReportType = 'monthly-review';
 
 export interface MonthlyReview {
+  wentWell: string[];
+  improvements: string[];
+  patterns: string[];
   leaks: string[];
   savingsPlan: string[];
   habitTweaks: string[];
+}
+
+export interface DailyBudgetPlan {
+  recommendedToday: number;
+  rationale: string;
+  actions: string[];
 }
 
 export interface CardRecommendation {
@@ -133,16 +170,46 @@ export interface CardRecommendation {
   tip: string;
 }
 
+export interface CardInsight {
+  rewardRate: number;
+  rewardUnit: '%' | 'points per 100';
+  bestCategories: string[];
+  monthlyCap: number;
+  offerNotes: string;
+  confidence: 'high' | 'medium' | 'low';
+  verificationNote: string;
+}
+
 export interface AiReport {
   id?: number;
   type: AiReportType;
   month: string;
   content: MonthlyReview;
+  snapshot?: MonthlyDecisionSnapshot;
+  createdAt: string;
+}
+
+export interface MonthlyDecisionSnapshot {
+  income: number;
+  spent: number;
+  corpusBalance: number;
+  savingsFloor: number;
+  overspendingDays: number;
+  spendingByCategory: Record<string, number>;
+  completedSavings: number;
+  missedSavings: number;
+}
+
+export interface CoachFeedback {
+  id?: number;
+  reportId: number;
+  month: string;
+  comment: string;
   createdAt: string;
 }
 
 export interface BackupData {
-  version: 3;
+  version: 5;
   exportedAt: string;
   profile: Profile[];
   expenses: Expense[];
@@ -150,7 +217,9 @@ export interface BackupData {
   monthClosures: MonthClose[];
   savingsChecklist: SavingsChecklistItem[];
   creditCards: CreditCard[];
+  cardPayments: CardPayment[];
   meals: Meal[];
   waterLogs: WaterLog[];
   aiReports: AiReport[];
+  coachFeedback: CoachFeedback[];
 }

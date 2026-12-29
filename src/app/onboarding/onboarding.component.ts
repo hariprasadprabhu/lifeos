@@ -39,6 +39,9 @@ import { monthKey } from '../core/date.util';
               </label>
             }
             @case (1) {
+              <label>Monthly savings target
+                <input name="monthly-savings-target" type="number" min="0" step="100" [(ngModel)]="draft.monthlySavingsTarget" inputmode="decimal" />
+              </label>
               <div class="list-heading">
                 <strong>Fixed monthly bills</strong>
                 <button type="button" class="text-button" (click)="addBill()">+ Add bill</button>
@@ -140,6 +143,8 @@ export class OnboardingComponent {
     monthlySalary: 0,
     fixedBills: [{ id: crypto.randomUUID(), name: 'Rent', amount: 0 }, { id: crypto.randomUUID(), name: 'Utilities', amount: 0 }],
     savingsGoals: [{ id: crypto.randomUUID(), name: 'Emergency Fund', targetAmount: 0 }],
+    monthlySavingsTarget: 0,
+    financialGoals: [],
     calorieTarget: 2200,
     proteinTarget: 100,
     waterTargetLiters: 2.5,

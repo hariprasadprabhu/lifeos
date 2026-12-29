@@ -10,14 +10,15 @@ export class ProfileService {
 
   async load(): Promise<Profile | undefined> {
     const profile = await this.db.profile.get('current');
-    this.profile.set(profile ?? null);
+    const normalized = profile ? this.normalize(profile) : undefined;
+    this.profile.set(normalized ?? null);
     this.loading.set(false);
-    this.applyTheme(profile?.theme ?? 'system');
-    return profile;
+    this.applyTheme(normalized?.theme ?? 'system');
+    return normalized;
   }
 
   async save(profile: Profile): Promise<void> {
-    const saved = { ...profile, updatedAt: new Date().toISOString() };
+    const saved = this.normalize({ ...profile, updatedAt: new Date().toISOString() });
     await this.db.profile.put(saved);
     this.profile.set(saved);
     this.applyTheme(saved.theme);
@@ -38,5 +39,18 @@ export class ProfileService {
     const symbol = this.profile()?.currency ?? '₹';
     const sign = value < 0 ? '−' : '';
     return `${sign}${symbol}${Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  }
+
+  private normalize(profile: Profile): Profile {
+    return {
+      ...profile,
+      monthlySavingsTarget: Math.max(0, Number(profile.monthlySavingsTarget) || 0),
+      financialGoals: (profile.financialGoals ?? []).map((goal) => ({
+        ...goal,
+        targetAmount: Math.max(0, Number(goal.targetAmount) || 0),
+        savedAmount: Math.max(0, Number(goal.savedAmount) || 0),
+        targetYears: Math.max(1, Number(goal.targetYears) || 1),
+      })),
+    };
   }
 }

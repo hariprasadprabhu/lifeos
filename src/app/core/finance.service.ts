@@ -3,10 +3,24 @@ import { LifeDatabase } from './db.service';
 import { daysInMonth, localDate, monthKey, monthRange } from './date.util';
 import { Expense, IncomeEntry, SavingsChecklistItem } from './models';
 
+interface BudgetTransaction {
+  amount: number;
+  date: string;
+}
+
 export interface FinanceSnapshot {
   monthSpendable: number;
+  corpusBalance: number;
   remainingPool: number;
   dailyLimit: number;
+  conservativeDailyLimit: number;
+  extraSavingsPotentialToday: number;
+  unusedYesterdayBudget: number;
+  monthlySavingsTarget: number;
+  recurringSavings: number;
+  goalMonthlySavings: number;
+  plannedSavings: number;
+  savingsShortfall: number;
   todaySpent: number;
   yesterdaySpent: number;
   yesterdayLimit: number;
@@ -41,16 +55,37 @@ export class FinanceService {
 
     const [start, end] = monthRange(now);
     const allExpenses = await this.db.expenses.toArray();
+    const cardPayments = await this.db.cardPayments.toArray();
     const incomeEntries = await this.db.incomes.where('month').equals(monthKey(now)).sortBy('createdAt');
     const expenses = allExpenses.filter(
       (expense) => expense.date >= start && expense.date <= end,
     );
-    const budgetExpenses = allExpenses.filter((expense) => {
-      const effectiveDate = this.budgetDate(expense);
-      return effectiveDate !== undefined && effectiveDate >= start && effectiveDate <= end;
-    });
+    const budgetTransactions: BudgetTransaction[] = [
+      ...allExpenses
+        .filter((expense) => expense.paymentMethod !== 'Credit Card')
+        .map(({ amount, date }) => ({ amount, date })),
+      ...allExpenses
+        .filter((expense) => expense.paymentMethod === 'Credit Card' && expense.cardPaidAt)
+        .map((expense) => ({
+          amount: expense.amount,
+          date: expense.cardPaidAt!.slice(0, 10),
+        })),
+      ...cardPayments.map(({ amount, date }) => ({ amount, date })),
+    ].filter((transaction) => transaction.date >= start && transaction.date <= end);
     const fixedBills = profile.fixedBills.reduce((sum, bill) => sum + bill.amount, 0);
-    const savings = profile.savingsGoals.reduce((sum, goal) => sum + goal.targetAmount, 0);
+    const monthlySavingsTarget = Math.max(0, profile.monthlySavingsTarget ?? 0);
+    const recurringSavings = profile.savingsGoals.reduce(
+      (sum, goal) => sum + Math.max(0, goal.targetAmount),
+      0,
+    );
+    const goalMonthlySavings = (profile.financialGoals ?? []).reduce(
+      (sum, goal) =>
+        sum +
+        Math.max(0, goal.targetAmount - goal.savedAmount) /
+          Math.max(1, goal.targetYears * 12),
+      0,
+    );
+    const plannedSavings = recurringSavings + goalMonthlySavings;
     const monthlyIncome = incomeEntries.reduce((sum, entry) => sum + entry.amount, 0);
     const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const previousMonthKey = monthKey(previousMonth);
@@ -63,22 +98,31 @@ export class FinanceService {
     const previousMonthSpent = allExpenses
       .filter((expense) => expense.date >= previousStart && expense.date <= previousEnd)
       .reduce((sum, expense) => sum + expense.amount, 0);
-    const monthSpendable = Math.max(0, monthlyIncome - fixedBills - savings);
-    const throughToday = budgetExpenses
-      .filter((expense) => this.budgetDate(expense)! <= localDate(now))
-      .reduce((sum, expense) => sum + expense.amount, 0);
-    const remainingPool = monthSpendable - throughToday;
+    const monthSpendable = Math.max(0, monthlyIncome - fixedBills - plannedSavings);
+    const monthSpendingBudget = Math.max(0, monthSpendable - monthlySavingsTarget);
+    const throughToday = budgetTransactions
+      .filter((transaction) => transaction.date <= localDate(now))
+      .reduce((sum, transaction) => sum + transaction.amount, 0);
+    const corpusBalance = monthSpendable - throughToday;
+    const remainingPool = Math.max(0, corpusBalance - monthlySavingsTarget);
     const remainingDays = Math.max(1, daysInMonth(now) - now.getDate() + 1);
-    const dailyLimit = remainingPool / remainingDays;
+    const dailyLimit = Math.max(0, remainingPool) / remainingDays;
+    const conservativeDailyLimit = Math.max(0, dailyLimit) * 0.8;
+    const extraSavingsPotentialToday = Math.max(0, dailyLimit - conservativeDailyLimit);
     const today = localDate(now);
-    const todaySpent = this.sumOnDate(budgetExpenses, today);
+    const todaySpent = this.sumOnDate(budgetTransactions, today);
     const yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
     const yesterday = localDate(yesterdayDate);
     const yesterdayLimit =
       yesterdayDate.getMonth() === now.getMonth()
-        ? await this.limitForDate(budgetExpenses, monthSpendable, yesterdayDate)
+        ? await this.limitForDate(budgetTransactions, monthSpendingBudget, yesterdayDate)
         : 0;
-    const yesterdaySpent = this.sumOnDate(budgetExpenses, yesterday);
+    const yesterdaySpent = this.sumOnDate(budgetTransactions, yesterday);
+    const unusedYesterdayBudget = Math.max(0, yesterdayLimit - yesterdaySpent);
+    const savingsShortfall = Math.max(
+      0,
+      fixedBills + plannedSavings + monthlySavingsTarget - monthlyIncome,
+    );
 
     const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
     const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
@@ -86,22 +130,31 @@ export class FinanceService {
       return totals;
     }, {});
 
-    const expensesByDate = budgetExpenses.reduce<Record<string, number>>((totals, expense) => {
-      const date = this.budgetDate(expense)!;
+    const expensesByDate = budgetTransactions.reduce<Record<string, number>>((totals, expense) => {
+      const date = expense.date;
       totals[date] = (totals[date] ?? 0) + expense.amount;
       return totals;
     }, {});
     let overspendingDays = 0;
     for (let day = 1; day <= now.getDate(); day++) {
       const date = new Date(now.getFullYear(), now.getMonth(), day);
-      const limit = await this.limitForDate(budgetExpenses, monthSpendable, date);
+      const limit = await this.limitForDate(budgetTransactions, monthSpendingBudget, date);
       if ((expensesByDate[localDate(date)] ?? 0) > limit) overspendingDays++;
     }
 
     return {
       monthSpendable,
+      corpusBalance,
       remainingPool,
       dailyLimit,
+      conservativeDailyLimit,
+      extraSavingsPotentialToday,
+      unusedYesterdayBudget,
+      monthlySavingsTarget,
+      recurringSavings,
+      goalMonthlySavings,
+      plannedSavings,
+      savingsShortfall,
       todaySpent,
       yesterdaySpent,
       yesterdayLimit,
@@ -221,25 +274,20 @@ export class FinanceService {
   }
 
   private async limitForDate(
-    expenses: Expense[],
+    expenses: BudgetTransaction[],
     monthSpendable: number,
     date: Date,
   ): Promise<number> {
     const startSpent = expenses
-      .filter((expense) => this.budgetDate(expense)! < localDate(date))
+      .filter((expense) => expense.date < localDate(date))
       .reduce((sum, expense) => sum + expense.amount, 0);
     return (monthSpendable - startSpent) / (daysInMonth(date) - date.getDate() + 1);
   }
 
-  private sumOnDate(expenses: Expense[], date: string): number {
+  private sumOnDate(expenses: BudgetTransaction[], date: string): number {
     return expenses
-      .filter((expense) => this.budgetDate(expense) === date)
+      .filter((expense) => expense.date === date)
       .reduce((sum, expense) => sum + expense.amount, 0);
-  }
-
-  private budgetDate(expense: Expense): string | undefined {
-    if (expense.paymentMethod !== 'Credit Card') return expense.date;
-    return expense.cardPaidAt?.slice(0, 10);
   }
 }
 
@@ -253,8 +301,18 @@ export class SavingsService {
     if (!profile) return [];
 
     const existing = await this.db.savingsChecklist.where('month').equals(currentMonth).toArray();
-    const goalsById = new Map(profile.savingsGoals.map((goal) => [goal.id, goal]));
-    const generated = profile.savingsGoals
+    const plannedGoals = [
+      ...profile.savingsGoals,
+      ...(profile.financialGoals ?? []).map((goal) => ({
+        id: `plan:future-${goal.id}`,
+        name: goal.name,
+        targetAmount:
+          Math.max(0, goal.targetAmount - goal.savedAmount) /
+          Math.max(1, goal.targetYears * 12),
+      })),
+    ].filter((goal) => goal.targetAmount > 0 && goal.name.trim());
+    const goalsById = new Map(plannedGoals.map((goal) => [goal.id, goal]));
+    const generated = plannedGoals
       .filter((goal) => !existing.some((item) => item.goalId === goal.id))
       .map<SavingsChecklistItem>((goal) => ({
         goalId: goal.id,
