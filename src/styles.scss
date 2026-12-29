@@ -2006,14 +2006,19 @@ input:disabled {
 
   .finance-actions {
     width: 100%;
+    min-width: 0;
     flex-wrap: wrap;
   }
 
   .month-picker {
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
   }
 
   .month-picker input {
+    min-width: 0;
+    max-width: 100%;
     width: 100%;
   }
 
