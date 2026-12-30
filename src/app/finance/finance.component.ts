@@ -58,11 +58,11 @@ import { ProfileService } from '../core/profile.service';
         </article>
         <article class="card finance-stat">
           <span>Total corpus</span><strong>{{ profiles.money(data.monthSpendable) }}</strong>
-          <small>Income minus fixed bills and goal transfers</small>
+          <small>Income minus bills and planned goal transfers</small>
         </article>
         <article class="card finance-stat accent-stat">
           <span>Corpus remaining</span><strong>{{ profiles.money(data.corpusBalance) }}</strong>
-          <small>{{ profiles.money(data.monthlySavingsTarget) }} minimum floor · {{ data.remainingDays }} days left</small>
+          <small>{{ profiles.money(data.monthlySavingsTarget) }} kept for savings planning · {{ data.remainingDays }} days left</small>
         </article>
         <article class="card finance-stat">
           <span>Daily safe limit</span><strong>{{ profiles.money(data.dailyLimit) }}</strong>
@@ -71,11 +71,11 @@ import { ProfileService } from '../core/profile.service';
       </section>
 
       <section class="card savings-plan-card">
-        <div class="section-heading"><h2>Savings-first plan</h2><span>{{ profiles.money(data.monthlySavingsTarget) }} end-of-month floor</span></div>
+        <div class="section-heading"><h2>Savings-first plan</h2><span>{{ profiles.money(data.monthlySavingsTarget) }} planning target</span></div>
         <div class="savings-plan-grid">
           <div><span>Recommended today</span><strong>{{ profiles.money(recommendedRemaining(data)) }}</strong><small>20% reserve for extra saving</small></div>
           <div><span>Unused yesterday</span><strong>{{ profiles.money(data.unusedYesterdayBudget) }}</strong><small>Move this to savings if possible</small></div>
-          <div><span>Safe spending left</span><strong>{{ profiles.money(data.remainingPool) }}</strong><small>Above the {{ profiles.money(data.monthlySavingsTarget) }} corpus floor</small></div>
+          <div><span>Safe spending left</span><strong>{{ profiles.money(data.remainingPool) }}</strong><small>Corpus minus target savings and spending</small></div>
         </div>
         @if (budgetAi.plan(); as plan) {
           <div class="ai-budget-plan">
@@ -262,7 +262,7 @@ import { ProfileService } from '../core/profile.service';
         <section class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="savings-title">
           <div class="modal-handle"></div>
           <div class="section-heading"><h2 id="savings-title">Monthly savings target</h2><button class="icon-button" (click)="showSavingsTarget.set(false)" aria-label="Close">×</button></div>
-          <p class="muted">This amount remains as a minimum corpus floor at month end. It is not deducted from the total corpus.</p>
+          <p class="muted">This target never changes total corpus. It only controls safe daily spending so the amount can remain by month end.</p>
           <form #targetForm="ngForm" (ngSubmit)="saveSavingsTarget()">
             <label>Target amount
               <input name="savings-target" type="number" min="0" step="100" [(ngModel)]="savingsTarget" required inputmode="decimal" autofocus />

@@ -86,7 +86,7 @@ Issuer hint: ${card.issuer ?? ''}`,
 STRICT RULES:
 1. Use only supplied numbers. Never invent income, bills, spending, debts, or goals.
 2. Protect fixed bills and all planned savings already reserved in the summary.
-3. The savings target is an end-of-month corpus floor. It is already reflected in localMaximumToday and must remain untouched.
+3. The savings target is only a planning constraint, not a corpus deduction. Use localMaximumToday so the target remains at month end.
 4. recommendedToday must be a number from 0 through ${Math.max(0, maximumRemainingToday)}.
 5. Treat this maximum as a hard cap, not a target. Recommend less when recent categories allow it.
 6. Prioritize essential food, transport, medicine, rent, utilities, and safety. Never recommend cutting these below need.

@@ -104,7 +104,7 @@ export class FinanceService {
       .filter((transaction) => transaction.date <= localDate(now))
       .reduce((sum, transaction) => sum + transaction.amount, 0);
     const corpusBalance = monthSpendable - throughToday;
-    const remainingPool = Math.max(0, corpusBalance - monthlySavingsTarget);
+    const remainingPool = Math.max(0, monthSpendingBudget - throughToday);
     const remainingDays = Math.max(1, daysInMonth(now) - now.getDate() + 1);
     const dailyLimit = Math.max(0, remainingPool) / remainingDays;
     const conservativeDailyLimit = Math.max(0, dailyLimit) * 0.8;

@@ -51,11 +51,11 @@ Card setup intentionally accepts only the last four digits, never a full card nu
 enriches reward categories and caps from the card product name, records confidence and verification
 notes, and refreshes stale card insights when the Cards page opens in a new month.
 
-Finance provides a nearby monthly savings-target control. The target remains part of the visible
-total corpus and acts as an end-of-month minimum floor for spending calculations. Income, expense,
-card-payment, and target changes immediately recalculate local spending limits. Dirty data triggers
-Gemini at most once per hour, including checks when the app opens or returns to the foreground. The
-last successful AI plan remains visible after failures, and each result stays below the floor-safe cap.
+Finance provides a nearby monthly savings-target control. The target never changes the visible total
+corpus and is not recorded as an expense or savings transaction. It is used only to constrain safe
+daily spending so that amount can remain at month end. Income, expense, card-payment, and target
+changes immediately recalculate local spending limits. Dirty data triggers Gemini at most once per hour.
+The last successful AI plan remains visible after failures, and each result stays below the target-safe cap.
 
 At the start of a new month, LifeOS attempts to create the previous month's coach review automatically.
 It stores aggregate outcomes, successful decisions, overspending patterns, and AI observations in
