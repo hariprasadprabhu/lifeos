@@ -40,10 +40,12 @@ import { CardsService } from '../core/cards.service';
         <div class="budget-main">
           <strong>{{ profiles.money(availableToday()) }}</strong>
         </div>
-        <div class="stat-row">
-          <span>{{ profiles.money(snapshot()!.remainingPool) }} left this month</span>
-          <span>{{ snapshot()!.remainingDays }} days left</span>
+        <div class="home-budget-breakdown">
+          <div><span>Income</span><strong>{{ profiles.money(snapshot()!.monthlyIncome) }}</strong></div>
+          <div><span>Corpus left</span><strong>{{ profiles.money(snapshot()!.corpusBalance) }}</strong></div>
+          <div><span>Safe to spend</span><strong>{{ profiles.money(snapshot()!.remainingPool) }}</strong></div>
         </div>
+        <p class="budget-period-note">{{ snapshot()!.remainingDays }} days left · savings target protected from daily spending</p>
       </section>
 
       @if (snapshot()!.unusedYesterdayBudget > 0) {

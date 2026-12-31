@@ -321,6 +321,35 @@ small {
   font-size: 0.8rem;
 }
 
+.home-budget-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.home-budget-breakdown > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-budget-breakdown span,
+.budget-period-note {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.home-budget-breakdown strong {
+  font-size: 0.82rem;
+}
+
+.budget-period-note {
+  margin: 12px 0 0;
+}
+
 .section-block {
   margin-top: 30px;
 }
