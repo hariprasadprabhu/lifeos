@@ -36,7 +36,7 @@ export interface FinanceSnapshot {
   previousMonthIncome: number;
   previousMonthSpent: number;
   balanceAfterExpenses: number;
-  paidInvestments: number;
+  paidCommitments: number;
 }
 
 export interface MonthCloseSummary {
@@ -58,7 +58,7 @@ export class FinanceService {
     const [start, end] = monthRange(now);
     const allExpenses = await this.db.expenses.toArray();
     const cardPayments = await this.db.cardPayments.toArray();
-    const paidInvestments = (await this.db.savingsChecklist
+    const paidCommitments = (await this.db.savingsChecklist
       .where('month')
       .equals(monthKey(now))
       .and((item) => item.completed)
@@ -111,7 +111,7 @@ export class FinanceService {
       .reduce((sum, expense) => sum + expense.amount, 0);
     const monthSpendable = Math.max(
       0,
-      monthlyIncome - fixedBills - paidInvestments,
+      monthlyIncome - paidCommitments,
     );
     const monthSpendingBudget = Math.max(0, monthSpendable - monthlySavingsTarget);
     const throughToday = budgetTransactions
@@ -139,7 +139,7 @@ export class FinanceService {
     );
 
     const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-    const balanceAfterExpenses = monthlyIncome - totalSpent - paidInvestments;
+    const balanceAfterExpenses = monthlyIncome - totalSpent - paidCommitments;
     const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
       totals[expense.category] = (totals[expense.category] ?? 0) + expense.amount;
       return totals;
@@ -188,7 +188,7 @@ export class FinanceService {
       previousMonthIncome,
       previousMonthSpent,
       balanceAfterExpenses,
-      paidInvestments,
+      paidCommitments,
     };
   }
 
@@ -319,6 +319,13 @@ export class SavingsService {
 
     const existing = await this.db.savingsChecklist.where('month').equals(currentMonth).toArray();
     const plannedGoals = [
+      ...profile.fixedBills
+        .filter((bill) => bill.amount > 0 && bill.name.trim())
+        .map((bill) => ({
+          id: `plan:bill-${bill.id}`,
+          name: bill.name,
+          targetAmount: bill.amount,
+        })),
       ...profile.savingsGoals,
       ...(profile.financialGoals ?? []).map((goal) => ({
         id: `plan:future-${goal.id}`,

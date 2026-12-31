@@ -42,7 +42,7 @@ import { CardsService } from '../core/cards.service';
         </div>
         <div class="home-budget-breakdown">
           <div><span>Income</span><strong>{{ profiles.money(snapshot()!.monthlyIncome) }}</strong></div>
-          <div><span>Spent + invested</span><strong>{{ profiles.money(snapshot()!.totalSpent + snapshot()!.paidInvestments) }}</strong></div>
+          <div><span>Spent + paid</span><strong>{{ profiles.money(snapshot()!.totalSpent + snapshot()!.paidCommitments) }}</strong></div>
           <div><span>Safe today</span><strong>{{ profiles.money(availableToday()) }}</strong></div>
         </div>
         <p class="budget-period-note">{{ snapshot()!.remainingDays }} days left · savings target protected from daily spending</p>
@@ -78,7 +78,7 @@ import { CardsService } from '../core/cards.service';
 
       <section class="section-block">
         <div class="section-heading">
-          <h2>Monthly moves</h2>
+          <h2>Upcoming bills and investments</h2>
           <a routerLink="/finance">Manage</a>
         </div>
         <div class="card checklist-card">
@@ -90,7 +90,10 @@ import { CardsService } from '../core/cards.service';
           @for (item of pendingItems(); track item.id) {
             <label class="check-row">
               <input type="checkbox" [checked]="item.completed" (change)="markDone(item, $event)" />
-              <span><strong>{{ item.title }}</strong><small>{{ profiles.money(item.targetAmount) }}</small></span>
+              <span>
+                <strong>{{ item.title }}</strong>
+                <small>{{ item.goalId?.startsWith('plan:bill-') ? 'Fixed bill' : 'Investment' }} · {{ profiles.money(item.targetAmount) }}</small>
+              </span>
             </label>
           } @empty {
             <p class="empty-state">All monthly moves complete.</p>

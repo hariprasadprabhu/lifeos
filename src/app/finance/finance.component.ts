@@ -141,7 +141,7 @@ import { ProfileService } from '../core/profile.service';
 
     <section class="section-block">
       <div class="section-heading">
-        <h2>Monthly investments</h2>
+        <h2>Monthly bills and investments</h2>
         <span>{{ checklistProgress() }}% complete</span>
       </div>
       <div class="card checklist-card">
@@ -149,7 +149,7 @@ import { ProfileService } from '../core/profile.service';
         @for (item of checklist(); track item.id) {
           <label class="check-row" [class.completed]="item.completed">
             <input type="checkbox" [checked]="item.completed" [disabled]="!canEdit()" (change)="toggleItem(item, $event)" />
-            <span><strong>{{ item.title }}</strong><small>{{ profiles.money(item.targetAmount) }} {{ item.completedAt ? '· Done ' + dateLabel(item.completedAt) : '' }}</small></span>
+            <span><strong>{{ item.title }}</strong><small>{{ item.goalId?.startsWith('plan:bill-') ? 'Fixed bill' : 'Investment' }} · {{ profiles.money(item.targetAmount) }} {{ item.completedAt ? '· Done ' + dateLabel(item.completedAt) : '' }}</small></span>
           </label>
         }
         <form class="add-task-form" (ngSubmit)="addTask()">
