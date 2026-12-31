@@ -21,6 +21,9 @@ import { ProfileService } from '../core/profile.service';
             <label>Name<input name="name" [(ngModel)]="profile.name" required /></label>
             <label>Currency<input name="currency" [(ngModel)]="profile.currency" required maxlength="5" /></label>
           </div>
+          <label>Monthly salary
+            <input name="monthly-salary" type="number" min="0" step="100" [(ngModel)]="profile.monthlySalary" required inputmode="decimal" />
+          </label>
           <div class="list-heading"><strong>Fixed bills</strong><button type="button" class="text-button" (click)="addBill()">+ Add</button></div>
           @for (bill of profile.fixedBills; track bill.id) {
             <div class="inline-fields">

@@ -34,16 +34,16 @@ import { CardsService } from '../core/cards.service';
     } @else {
       <section class="budget-card card">
         <div class="card-label-row">
-          <span>RECOMMENDED SPEND TODAY</span>
-          <span class="pill" [class.danger]="availableToday() < 0">{{ availableToday() < 0 ? 'Over budget' : 'On track' }}</span>
+          <span>MONEY LEFT THIS MONTH</span>
+          <span class="pill" [class.danger]="balanceAfterExpenses() < 0">{{ balanceAfterExpenses() < 0 ? 'Over budget' : 'After expenses' }}</span>
         </div>
         <div class="budget-main">
-          <strong>{{ profiles.money(availableToday()) }}</strong>
+          <strong>{{ profiles.money(balanceAfterExpenses()) }}</strong>
         </div>
         <div class="home-budget-breakdown">
           <div><span>Income</span><strong>{{ profiles.money(snapshot()!.monthlyIncome) }}</strong></div>
-          <div><span>Corpus left</span><strong>{{ profiles.money(snapshot()!.corpusBalance) }}</strong></div>
-          <div><span>Safe to spend</span><strong>{{ profiles.money(snapshot()!.remainingPool) }}</strong></div>
+          <div><span>Spent</span><strong>{{ profiles.money(snapshot()!.totalSpent) }}</strong></div>
+          <div><span>Safe today</span><strong>{{ profiles.money(availableToday()) }}</strong></div>
         </div>
         <p class="budget-period-note">{{ snapshot()!.remainingDays }} days left · savings target protected from daily spending</p>
       </section>
@@ -124,6 +124,10 @@ export class HomeComponent implements OnInit {
   availableToday(): number {
     const data = this.snapshot();
     return data ? Math.max(0, data.conservativeDailyLimit - data.todaySpent) : 0;
+  }
+
+  balanceAfterExpenses(): number {
+    return this.snapshot()?.balanceAfterExpenses ?? 0;
   }
 
   healthProgress(): number {

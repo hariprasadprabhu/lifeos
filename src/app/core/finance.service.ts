@@ -35,6 +35,7 @@ export interface FinanceSnapshot {
   previousMonthLabel: string;
   previousMonthIncome: number;
   previousMonthSpent: number;
+  balanceAfterExpenses: number;
 }
 
 export interface MonthCloseSummary {
@@ -86,7 +87,10 @@ export class FinanceService {
       0,
     );
     const plannedSavings = recurringSavings + goalMonthlySavings;
-    const monthlyIncome = incomeEntries.reduce((sum, entry) => sum + entry.amount, 0);
+    const recordedIncome = incomeEntries.reduce((sum, entry) => sum + entry.amount, 0);
+    const hasRecordedSalary = incomeEntries.some((entry) => entry.type === 'Salary');
+    const monthlyIncome =
+      recordedIncome + (hasRecordedSalary ? 0 : Math.max(0, profile.monthlySalary || 0));
     const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const previousMonthKey = monthKey(previousMonth);
     const [previousStart, previousEnd] = monthRange(previousMonth);
@@ -125,6 +129,7 @@ export class FinanceService {
     );
 
     const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+    const balanceAfterExpenses = monthlyIncome - totalSpent;
     const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
       totals[expense.category] = (totals[expense.category] ?? 0) + expense.amount;
       return totals;
@@ -172,6 +177,7 @@ export class FinanceService {
       }),
       previousMonthIncome,
       previousMonthSpent,
+      balanceAfterExpenses,
     };
   }
 
