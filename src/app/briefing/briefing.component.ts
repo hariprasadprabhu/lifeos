@@ -84,7 +84,7 @@ export class BriefingComponent implements OnInit {
 
   async complete(item: SavingsChecklistItem): Promise<void> {
     await this.savings.toggle(item.id!, true);
-    this.checklist.set(await this.savings.items());
+    await this.load();
   }
 
   private async load(): Promise<void> {

@@ -425,7 +425,8 @@ export class FinanceComponent implements OnInit {
     }
     try {
       await this.savings.toggle(item.id!, (event.target as HTMLInputElement).checked);
-      this.checklist.set(await this.savings.items(this.monthReference()));
+      await this.load();
+      this.budgetAi.markDirty();
     } catch (error) {
       this.error.set(this.message(error));
     }

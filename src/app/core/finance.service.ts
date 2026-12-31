@@ -36,6 +36,7 @@ export interface FinanceSnapshot {
   previousMonthIncome: number;
   previousMonthSpent: number;
   balanceAfterExpenses: number;
+  paidInvestments: number;
 }
 
 export interface MonthCloseSummary {
@@ -57,6 +58,12 @@ export class FinanceService {
     const [start, end] = monthRange(now);
     const allExpenses = await this.db.expenses.toArray();
     const cardPayments = await this.db.cardPayments.toArray();
+    const paidInvestments = (await this.db.savingsChecklist
+      .where('month')
+      .equals(monthKey(now))
+      .and((item) => item.completed)
+      .toArray())
+      .reduce((sum, item) => sum + Math.max(0, item.targetAmount), 0);
     const incomeEntries = await this.db.incomes.where('month').equals(monthKey(now)).sortBy('createdAt');
     const expenses = allExpenses.filter(
       (expense) => expense.date >= start && expense.date <= end,
@@ -102,7 +109,10 @@ export class FinanceService {
     const previousMonthSpent = allExpenses
       .filter((expense) => expense.date >= previousStart && expense.date <= previousEnd)
       .reduce((sum, expense) => sum + expense.amount, 0);
-    const monthSpendable = Math.max(0, monthlyIncome - fixedBills - plannedSavings);
+    const monthSpendable = Math.max(
+      0,
+      monthlyIncome - fixedBills - paidInvestments,
+    );
     const monthSpendingBudget = Math.max(0, monthSpendable - monthlySavingsTarget);
     const throughToday = budgetTransactions
       .filter((transaction) => transaction.date <= localDate(now))
@@ -129,7 +139,7 @@ export class FinanceService {
     );
 
     const totalSpent = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-    const balanceAfterExpenses = monthlyIncome - totalSpent;
+    const balanceAfterExpenses = monthlyIncome - totalSpent - paidInvestments;
     const categoryTotals = expenses.reduce<Record<string, number>>((totals, expense) => {
       totals[expense.category] = (totals[expense.category] ?? 0) + expense.amount;
       return totals;
@@ -178,6 +188,7 @@ export class FinanceService {
       previousMonthIncome,
       previousMonthSpent,
       balanceAfterExpenses,
+      paidInvestments,
     };
   }
 

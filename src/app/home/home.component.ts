@@ -42,7 +42,7 @@ import { CardsService } from '../core/cards.service';
         </div>
         <div class="home-budget-breakdown">
           <div><span>Income</span><strong>{{ profiles.money(snapshot()!.monthlyIncome) }}</strong></div>
-          <div><span>Spent</span><strong>{{ profiles.money(snapshot()!.totalSpent) }}</strong></div>
+          <div><span>Spent + invested</span><strong>{{ profiles.money(snapshot()!.totalSpent + snapshot()!.paidInvestments) }}</strong></div>
           <div><span>Safe today</span><strong>{{ profiles.money(availableToday()) }}</strong></div>
         </div>
         <p class="budget-period-note">{{ snapshot()!.remainingDays }} days left · savings target protected from daily spending</p>
@@ -172,7 +172,7 @@ export class HomeComponent implements OnInit {
   async markDone(item: SavingsChecklistItem, event: Event): Promise<void> {
     const checked = (event.target as HTMLInputElement).checked;
     await this.savings.toggle(item.id!, checked);
-    this.checklist.set(await this.savings.items());
+    await this.load();
   }
 
   private async load(): Promise<void> {
