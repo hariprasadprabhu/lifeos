@@ -17,7 +17,6 @@ import { ProfileService } from '../core/profile.service';
     <section class="assistant-card card">
       <div class="assistant-symbol">✦</div>
       <h2>Which card should I use?</h2>
-      <p>Describe the purchase. LifeOS compares reward rules and offer notes.</p>
       <form class="search-form" (ngSubmit)="recommend()">
         <input name="purchase" [(ngModel)]="purchase" required placeholder="₹4,500 flight booking or Swiggy dinner" />
         <button class="button primary" [disabled]="thinking()">{{ thinking() ? 'Checking…' : 'Ask AI' }}</button>
@@ -67,8 +66,7 @@ import { ProfileService } from '../core/profile.service';
             } @else {
               <strong>Benefit details pending AI check</strong>
             }
-            <div class="tag-row">@for (category of card.bestCategories; track category) { <span>{{ category }}</span> }</div>
-            <p>{{ card.offerNotes || 'AI has not analyzed this card yet.' }}</p>
+            <div class="tag-row">@for (category of card.bestCategories.slice(0, 3); track category) { <span>{{ category }}</span> }</div>
             @if (balanceFor(card); as balance) {
               <div class="card-usage-grid">
                 <div><span>Credit limit</span><strong>{{ profiles.money(card.creditLimit || 0) }}</strong></div>
@@ -80,7 +78,11 @@ import { ProfileService } from '../core/profile.service';
               <small>{{ balance.utilizationPercent }}% used · Reward cap: {{ profiles.money(card.monthlyCap) }}</small>
             }
             <small [class.expiry-warning]="renewalUrgent(card)">{{ renewalLabel(card) }}</small>
-            <button class="text-button ai-refresh-button" (click)="refreshInsight(card)" [disabled]="refreshing() === card.id">Check benefits now</button>
+            <details class="card-ai-details">
+              <summary>Benefit details</summary>
+              <p>{{ card.offerNotes || 'AI has not analyzed this card yet.' }}</p>
+              <button class="text-button ai-refresh-button" (click)="refreshInsight(card)" [disabled]="refreshing() === card.id">Check benefits now</button>
+            </details>
           </article>
         } @empty {
           <div class="card empty-state">Add cards to unlock purchase recommendations.</div>
@@ -107,7 +109,7 @@ import { ProfileService } from '../core/profile.service';
             <label>Credit limit
               <input name="credit-limit" type="number" min="0" [(ngModel)]="creditLimit" required inputmode="decimal" />
             </label>
-            <p class="security-note">LifeOS never stores full card numbers or CVV. AI estimates public benefits and marks uncertainty for verification.</p>
+            <p class="security-note">Only the last 4 digits are stored. Verify AI benefit estimates with issuer terms.</p>
             <button class="button primary full-width" [disabled]="cardForm.invalid || saving()">{{ saving() ? 'Saving…' : 'Save card' }}</button>
           </form>
         </section>

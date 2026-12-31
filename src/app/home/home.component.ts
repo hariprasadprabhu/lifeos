@@ -39,11 +39,6 @@ import { CardsService } from '../core/cards.service';
         </div>
         <div class="budget-main">
           <strong>{{ profiles.money(availableToday()) }}</strong>
-          <div class="mini-chart" aria-hidden="true">
-            @for (height of bars; track $index) {
-              <i [style.height.%]="height"></i>
-            }
-          </div>
         </div>
         <div class="stat-row">
           <span>{{ profiles.money(snapshot()!.remainingPool) }} left this month</span>
@@ -115,8 +110,6 @@ export class HomeComponent implements OnInit {
   readonly cardBalances = signal<CardBalance[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
-  readonly bars = [34, 58, 42, 70, 62, 88, 54, 76];
-
   ngOnInit(): void {
     void this.load();
   }

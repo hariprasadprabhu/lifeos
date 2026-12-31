@@ -14,11 +14,11 @@ import { AiReport, CoachFeedback, MonthlyReview } from '../core/models';
       <div class="assistant-symbol">✦</div>
       <p class="eyebrow">AI COACH</p>
       <h1>Turn a month of data into a better plan.</h1>
-      <p>Your spending, savings, protein, water, good decisions, and overspending patterns become a monthly outcome review.</p>
+      <p>Your month becomes a focused review of outcomes, patterns, and next actions.</p>
       <button class="button primary" (click)="generate()" [disabled]="loading()">
         {{ loading() ? 'Reviewing…' : report() ? 'Regenerate monthly review' : 'Generate monthly review' }}
       </button>
-      <small>Only aggregated totals are sent. No account numbers.</small>
+      <small>Only aggregated totals are sent.</small>
     </section>
 
     @if (error()) { <p class="error-banner">{{ error() }}</p> }
@@ -47,7 +47,7 @@ import { AiReport, CoachFeedback, MonthlyReview } from '../core/models';
 
       <section class="card coach-feedback">
         <div class="section-heading"><h2>Correct AI's understanding</h2><span>Long-term context</span></div>
-        <p class="muted">Explain what was planned, exceptional, wrong, or important. This context will shape future daily and monthly suggestions.</p>
+        <p class="muted">Correct assumptions or add important context for future suggestions.</p>
         <form (ngSubmit)="saveFeedback()">
           <textarea name="coach-feedback" [(ngModel)]="feedbackText" rows="4" required placeholder="The travel spend was a one-time family emergency. I prefer home food and avoid spending on Sundays."></textarea>
           <button class="button primary full-width" [disabled]="feedbackSaving()">{{ feedbackSaving() ? 'Saving…' : 'Save context for future suggestions' }}</button>

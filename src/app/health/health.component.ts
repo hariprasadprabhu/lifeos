@@ -31,20 +31,12 @@ import { ProfileService } from '../core/profile.service';
     <section class="section-block card meal-entry">
       <div class="assistant-symbol">✦</div>
       <h2>Tell me what you ate</h2>
-      <p class="muted">Write portions, size, and cooking fat for an accurate Indian-food estimate.</p>
+      <p class="muted">Include quantity, portion size, and oil or ghee.</p>
       <form (ngSubmit)="logMeal()">
         <textarea name="meal" [(ngModel)]="mealText" required rows="4" placeholder="2 medium wheat rotis with 1 tsp ghee, 1 katori dal tadka, 150g cooked rice, 1 katori aloo gobi"></textarea>
         <button class="button primary full-width" [disabled]="analyzing()">{{ analyzing() ? 'Estimating…' : 'Analyze meal' }}</button>
       </form>
-      <div class="meal-guidelines">
-        <strong>For better accuracy</strong>
-        <ul>
-          <li>Give item counts or cooked grams, not only food names.</li>
-          <li>State medium bowl, cup, katori, ladle, or piece size.</li>
-          <li>Mention oil, ghee, butter, sugar, chutney, pickle, curd, and drinks.</li>
-          <li>Say homemade, restaurant, fried, baked, shallow-fried, or deep-fried.</li>
-        </ul>
-      </div>
+      <p class="meal-guidelines">For drinks, chutney, sugar, and restaurant meals, mention brand or cooking style when it matters.</p>
     </section>
 
     @if (error()) { <p class="error-banner">{{ error() }}</p> }

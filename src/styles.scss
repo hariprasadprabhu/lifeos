@@ -305,10 +305,6 @@ small {
 }
 
 .budget-main {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
   margin: 24px 0 18px;
 }
 
@@ -316,21 +312,6 @@ small {
   font-size: clamp(2.25rem, 12vw, 4rem);
   line-height: 1;
   letter-spacing: -0.055em;
-}
-
-.mini-chart {
-  display: flex;
-  align-items: flex-end;
-  width: 38%;
-  height: 58px;
-  gap: 5px;
-}
-
-.mini-chart i {
-  min-height: 12px;
-  flex: 1;
-  border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 50%, transparent));
 }
 
 .stat-row {
@@ -426,21 +407,9 @@ small {
 }
 
 .meal-guidelines {
-  padding: 14px 16px;
-  margin-top: 14px;
-  border-radius: 14px;
-  background: var(--surface-strong);
+  margin: 12px 0 0;
   color: var(--muted);
   font-size: 0.76rem;
-}
-
-.meal-guidelines ul {
-  padding-left: 18px;
-  margin: 7px 0 0;
-}
-
-.meal-guidelines li + li {
-  margin-top: 4px;
 }
 
 .estimate-note {
@@ -789,30 +758,9 @@ textarea {
   margin-top: 14px;
 }
 
-.savings-plan-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.savings-plan-grid > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--surface-strong);
-}
-
-.savings-plan-grid span,
-.savings-plan-grid small,
 .spend-warning {
   color: var(--muted);
   font-size: 0.7rem;
-}
-
-.savings-plan-grid strong {
-  font-size: 1.05rem;
 }
 
 .savings-plan-note {
@@ -1152,6 +1100,24 @@ input:disabled {
 .ai-refresh-button {
   align-self: flex-start;
   margin-top: 6px;
+}
+
+.card-ai-details {
+  margin-top: 10px;
+  font-size: 0.76rem;
+}
+
+.card-ai-details summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.card-ai-details p {
+  margin: 8px 0 0;
+}
+
+.finance-overview {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .coach-feedback {
@@ -1996,7 +1962,7 @@ input:disabled {
     grid-template-columns: 1fr;
   }
 
-  .savings-plan-grid {
+  .finance-overview {
     grid-template-columns: 1fr;
   }
 
